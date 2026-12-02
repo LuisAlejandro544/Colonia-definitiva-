@@ -1,0 +1,6 @@
+{
+  "name": "Silt & Raíz — Motor de Colonia WASM",
+  "description": "Juego de colonias procedural en vista centinela con gráficos pixel art 64x64 y 48x48 generados en Rust 1.100.1 WebAssembly y lógica de IA en Lua 5.5.1.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,483 @@
+/* @ts-self-types="./silt_raiz_engine.d.ts" */
+import { wasm_lua_throw_js, wasm_lua_try_js } from './snippets/silt-raiz-engine-c76bddd38bcd8429/inline0.js';
+
+
+export class ColonyEngine {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ColonyEngineFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_colonyengine_free(ptr, 0);
+    }
+    /**
+     * Cierra la selección actual de colono/objeto
+     */
+    clear_selection() {
+        wasm.colonyengine_clear_selection(this.__wbg_ptr);
+    }
+    /**
+     * Inspecciona colonos al hacer clic; si hace clic afuera de un colono, cierra el menú del colono
+     * @param {number} sx
+     * @param {number} sy
+     */
+    click_screen(sx, sy) {
+        wasm.colonyengine_click_screen(this.__wbg_ptr, sx, sy);
+    }
+    /**
+     * Designa tala (mode=1), minado de menas de roca (mode=2) o desmarca (mode=0) bajo el puntero
+     * @param {number} sx
+     * @param {number} sy
+     * @param {number} mode
+     * @returns {boolean}
+     */
+    designate_work_screen(sx, sy, mode) {
+        const ret = wasm.colonyengine_designate_work_screen(this.__wbg_ptr, sx, sy, mode);
+        return ret !== 0;
+    }
+    /**
+     * @param {string} script
+     * @returns {string}
+     */
+    eval_lua(script) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ptr0 = passStringToWasm0(script, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.colonyengine_eval_lua(this.__wbg_ptr, ptr0, len0);
+            deferred2_0 = ret[0];
+            deferred2_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    export_atlas_png() {
+        const ret = wasm.colonyengine_export_atlas_png(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    export_world_png() {
+        const ret = wasm.colonyengine_export_world_png(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {string}
+     */
+    get_hud_json() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.colonyengine_get_hud_json(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {string}
+     */
+    get_lua_source() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.colonyengine_get_lua_source(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {string}
+     */
+    get_lua_version() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.colonyengine_get_lua_version(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {string}
+     */
+    get_rust_version() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.colonyengine_get_rust_version(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {number}
+     */
+    get_zoom() {
+        const ret = wasm.colonyengine_get_zoom(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} seed
+     * @param {number} width
+     * @param {number} height
+     */
+    constructor(seed, width, height) {
+        const ret = wasm.colonyengine_new(seed, width, height);
+        this.__wbg_ptr = ret;
+        ColonyEngineFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {number} dx
+     * @param {number} dy
+     */
+    pan_camera(dx, dy) {
+        wasm.colonyengine_pan_camera(this.__wbg_ptr, dx, dy);
+    }
+    /**
+     * Genera una zona de almacenamiento aleatoria sobre terreno firme
+     * @returns {boolean}
+     */
+    place_random_storage_zone() {
+        const ret = wasm.colonyengine_place_random_storage_zone(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} seed
+     */
+    regenerate_seed(seed) {
+        wasm.colonyengine_regenerate_seed(this.__wbg_ptr, seed);
+    }
+    /**
+     * @returns {Uint8ClampedArray}
+     */
+    render_frame() {
+        const ret = wasm.colonyengine_render_frame(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} width
+     * @param {number} height
+     */
+    resize(width, height) {
+        wasm.colonyengine_resize(this.__wbg_ptr, width, height);
+    }
+    /**
+     * @param {number} id
+     */
+    select_colonist(id) {
+        wasm.colonyengine_select_colonist(this.__wbg_ptr, id);
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     */
+    set_camera(x, y) {
+        wasm.colonyengine_set_camera(this.__wbg_ptr, x, y);
+    }
+    /**
+     * Marca o elimina una celda de Zona de Almacenamiento bajo la posición en pantalla
+     * @param {number} sx
+     * @param {number} sy
+     * @param {boolean} active
+     * @returns {boolean}
+     */
+    set_storage_zone_screen(sx, sy, active) {
+        const ret = wasm.colonyengine_set_storage_zone_screen(this.__wbg_ptr, sx, sy, active);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} z
+     */
+    set_zoom(z) {
+        wasm.colonyengine_set_zoom(this.__wbg_ptr, z);
+    }
+    /**
+     * Crea una nueva colonia con nombre, tamaño de mapa (0..=3) y semilla aleatoria
+     * @param {number} seed
+     * @param {number} size_code
+     * @param {string} colony_name
+     */
+    setup_colony(seed, size_code, colony_name) {
+        const val2 = +seed;
+        const val3 = +size_code;
+        const ptr0 = passStringToWasm0(colony_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.colonyengine_setup_colony(this.__wbg_ptr, val2, val3, ptr0, len0);
+    }
+    /**
+     * @param {number} dt
+     */
+    step(dt) {
+        wasm.colonyengine_step(this.__wbg_ptr, dt);
+    }
+    /**
+     * Activa o desactiva una profesión en un colono (máximo 5 profesiones)
+     * @param {number} colonist_id
+     * @param {number} prof_code
+     * @returns {boolean}
+     */
+    toggle_colonist_profession(colonist_id, prof_code) {
+        const ret = wasm.colonyengine_toggle_colonist_profession(this.__wbg_ptr, colonist_id, prof_code);
+        return ret !== 0;
+    }
+}
+if (Symbol.dispose) ColonyEngine.prototype[Symbol.dispose] = ColonyEngine.prototype.free;
+
+/**
+ * @param {number} f
+ * @param {number} l
+ * @param {number} ud
+ */
+export function wasm_call_lua_pfunc(f, l, ud) {
+    wasm.wasm_call_lua_pfunc(f, l, ud);
+}
+function __wbg_get_imports() {
+    const import0 = {
+        __proto__: null,
+        __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
+            throw new Error(getStringFromWasm0(arg0, arg1));
+        },
+        __wbg_wasm_lua_throw_js_218f132efe3c466b: function(arg0) {
+            wasm_lua_throw_js(arg0 >>> 0);
+        },
+        __wbg_wasm_lua_try_js_b58cbbb04936a9a6: function(arg0, arg1, arg2, arg3) {
+            wasm_lua_try_js(arg0 >>> 0, arg1 >>> 0, arg2 >>> 0, arg3 >>> 0);
+        },
+        __wbindgen_generic_0000000000000001: function(arg0, arg1) {
+            // Cast intrinsic for `Ref(Slice(U8)) -> NamedExternref("Uint8ClampedArray")`.
+            const ret = getArrayU8FromWasm0(arg0, arg1);
+            return ret;
+        },
+        __wbindgen_init_externref_table: function() {
+            const table = wasm.__wbindgen_externrefs;
+            table.set(0, undefined);
+            table.set(1024, undefined);
+            table.set(1025, null);
+            table.set(1026, true);
+            table.set(1027, false);
+        },
+    };
+    return {
+        __proto__: null,
+        "./silt_raiz_engine_bg.js": import0,
+    };
+}
+
+const ColonyEngineFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_colonyengine_free(ptr, 1));
+
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+}
+
+function getStringFromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+}
+
+let cachedUint8ArrayMemory0 = null;
+function getUint8ArrayMemory0() {
+    if (cachedUint8ArrayMemory0 === null || cachedUint8ArrayMemory0.byteLength === 0) {
+        cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
+    }
+    return cachedUint8ArrayMemory0;
+}
+
+function passStringToWasm0(arg, malloc, realloc) {
+    if (realloc === undefined) {
+        const buf = cachedTextEncoder.encode(arg);
+        const ptr = malloc(buf.length, 1) >>> 0;
+        getUint8ArrayMemory0().subarray(ptr, ptr + buf.length).set(buf);
+        WASM_VECTOR_LEN = buf.length;
+        return ptr;
+    }
+
+    let len = arg.length;
+    let ptr = malloc(len, 1) >>> 0;
+
+    const mem = getUint8ArrayMemory0();
+
+    let offset = 0;
+
+    for (; offset < len; offset++) {
+        const code = arg.charCodeAt(offset);
+        if (code > 0x7F) break;
+        mem[ptr + offset] = code;
+    }
+    if (offset !== len) {
+        if (offset !== 0) {
+            arg = arg.slice(offset);
+        }
+        ptr = realloc(ptr, len, len = offset + arg.length * 3, 1) >>> 0;
+        const view = getUint8ArrayMemory0().subarray(ptr + offset, ptr + len);
+        const ret = cachedTextEncoder.encodeInto(arg, view);
+
+        offset += ret.written;
+        ptr = realloc(ptr, len, offset, 1) >>> 0;
+    }
+
+    WASM_VECTOR_LEN = offset;
+    return ptr;
+}
+
+let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
+cachedTextDecoder.decode();
+const MAX_SAFARI_DECODE_BYTES = 2146435072;
+let numBytesDecoded = 0;
+function decodeText(bytes) {
+    numBytesDecoded += bytes.length;
+    if (numBytesDecoded >= MAX_SAFARI_DECODE_BYTES) {
+        cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
+        cachedTextDecoder.decode();
+        numBytesDecoded = bytes.length;
+    }
+    return cachedTextDecoder.decode(bytes);
+}
+
+const cachedTextEncoder = new TextEncoder();
+
+if (!('encodeInto' in cachedTextEncoder)) {
+    cachedTextEncoder.encodeInto = function (arg, view) {
+        const buf = cachedTextEncoder.encode(arg);
+        view.set(buf);
+        return {
+            read: arg.length,
+            written: buf.length
+        };
+    };
+}
+
+let WASM_VECTOR_LEN = 0;
+
+let wasmModule, wasmInstance, wasm;
+function __wbg_finalize_init(instance, module) {
+    wasmInstance = instance;
+    wasm = instance.exports;
+    wasmModule = module;
+    cachedUint8ArrayMemory0 = null;
+    wasm.__wbindgen_start();
+    return wasm;
+}
+
+async function __wbg_load(module, imports) {
+    if (typeof Response === 'function' && module instanceof Response) {
+        if (!module.ok) {
+            throw new Error(`failed to fetch Wasm: ${module.status} ${module.statusText} fetching '${module.url}'`);
+        }
+
+        if (typeof WebAssembly.instantiateStreaming === 'function') {
+            try {
+                return await WebAssembly.instantiateStreaming(module, imports);
+            } catch (e) {
+                const validResponse = expectedResponseType(module.type);
+
+                if (validResponse && module.headers.get('Content-Type') !== 'application/wasm') {
+                    console.warn("`WebAssembly.instantiateStreaming` failed because your server does not serve Wasm with `application/wasm` MIME type. Falling back to `WebAssembly.instantiate` which is slower. Original error:\n", e);
+
+                } else { throw e; }
+            }
+        }
+
+        const bytes = await module.arrayBuffer();
+        return await WebAssembly.instantiate(bytes, imports);
+    } else {
+        const instance = await WebAssembly.instantiate(module, imports);
+
+        if (instance instanceof WebAssembly.Instance) {
+            return { instance, module };
+        } else {
+            return instance;
+        }
+    }
+
+    function expectedResponseType(type) {
+        switch (type) {
+            case 'basic': case 'cors': case 'default': return true;
+        }
+        return false;
+    }
+}
+
+function initSync(module) {
+    if (wasm !== undefined) return wasm;
+
+
+    if (module !== undefined) {
+        if (Object.getPrototypeOf(module) === Object.prototype) {
+            ({module} = module)
+        } else {
+            console.warn('using deprecated parameters for `initSync()`; pass a single object instead')
+        }
+    }
+
+    const imports = __wbg_get_imports();
+    if (!(module instanceof WebAssembly.Module)) {
+        module = new WebAssembly.Module(module);
+    }
+    const instance = new WebAssembly.Instance(module, imports);
+    return __wbg_finalize_init(instance, module);
+}
+
+let __wbg_init_promise;
+async function __wbg_init(module_or_path) {
+    if (wasm !== undefined) return wasm;
+    if (__wbg_init_promise === undefined) {
+        __wbg_init_promise = __wbg_init_once(module_or_path);
+        __wbg_init_promise.catch(() => { __wbg_init_promise = undefined; });
+    }
+    return __wbg_init_promise;
+}
+
+async function __wbg_init_once(module_or_path) {
+
+    if (module_or_path !== undefined) {
+        if (Object.getPrototypeOf(module_or_path) === Object.prototype) {
+            ({module_or_path} = module_or_path)
+        } else {
+            console.warn('using deprecated parameters for the initialization function; pass a single object instead')
+        }
+    }
+
+    if (module_or_path === undefined) {
+        module_or_path = new URL('silt_raiz_engine_bg.wasm', import.meta.url);
+    }
+    const imports = __wbg_get_imports();
+
+    if (typeof module_or_path === 'string' || (typeof Request === 'function' && module_or_path instanceof Request) || (typeof URL === 'function' && module_or_path instanceof URL)) {
+        module_or_path = fetch(module_or_path);
+    }
+
+    const { instance, module } = await __wbg_load(await module_or_path, imports);
+
+    return __wbg_finalize_init(instance, module);
+}
+
+export { initSync, __wbg_init as default };

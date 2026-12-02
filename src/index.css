@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+    --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", monospace;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #0e1111;
+    color: #e8e3d5;
+    font-family: var(--font-sans);
+    touch-action: none;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pixel-canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Paneles estilo motor de videojuego (sin backdrop-blur sobre canvas) */
+.engine-panel {
+  background-color: rgba(16, 21, 20, 0.92);
+  border: 1px solid rgba(92, 108, 98, 0.45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.engine-btn {
+  background-color: #202826;
+  border: 1px solid rgba(110, 128, 118, 0.45);
+  color: #e8e3d5;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease, border-color 140ms ease;
+}
+
+.engine-btn:hover:not(:disabled) {
+  background-color: #2b3633;
+  border-color: rgba(168, 190, 152, 0.65);
+}
+
+.engine-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.engine-btn-primary {
+  background-color: #c87f32;
+  border: 1px solid #e6a85c;
+  color: #121514;
+  font-weight: 700;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease;
+}
+
+.engine-btn-primary:hover:not(:disabled) {
+  background-color: #da9142;
+}
+
+.engine-btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+}

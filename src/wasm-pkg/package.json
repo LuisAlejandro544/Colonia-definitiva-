@@ -1,0 +1,17 @@
+{
+  "name": "silt-raiz-engine",
+  "type": "module",
+  "description": "Motor de colonia procedural en Rust 1.100.1 WebAssembly con Lua 5.5.1 embebido y generador pixel art 64x64 / 48x48.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "files": [
+    "silt_raiz_engine_bg.wasm",
+    "silt_raiz_engine.js",
+    "silt_raiz_engine.d.ts"
+  ],
+  "main": "silt_raiz_engine.js",
+  "types": "silt_raiz_engine.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

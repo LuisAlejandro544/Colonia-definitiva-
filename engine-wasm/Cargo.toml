@@ -1,0 +1,22 @@
+[package]
+name = "silt-raiz-engine"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Motor de colonia procedural en Rust 1.100.1 WebAssembly con Lua 5.5.1 embebido y generador pixel art 64x64 / 48x48."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+png = "0.17"
+libm = "0.2"
+
+[build-dependencies]
+cc = "1.1"
+
+[profile.release]
+opt-level = 3
+lto = true

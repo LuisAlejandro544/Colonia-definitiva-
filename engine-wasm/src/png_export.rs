@@ -1,0 +1,241 @@
+// png_export.rs — Exportador nativo a formato .PNG dentro de Rust WebAssembly.
+// Genera la hoja Atlas Pixel Art (64x64 tierra/piedra/mar/árboles/refugio + 48x48 arbustos/recursos/5 herramientas/colonos humanos)
+// y un mapa completo de la semilla actual con zonas de almacenamiento.
+
+use crate::pixel_art::{
+    generate_colonist_frame, rgba, ColonistAnim, ColonistAppearance, PixelAtlas, Sprite, ToolKind,
+};
+use crate::world::{TileKind, World, TILE_SIZE};
+
+fn blit_into(dst: &mut [u8], dst_w: usize, dst_h: usize, sp: &Sprite, dx: usize, dy: usize) {
+    for sy in 0..sp.h {
+        let ty = dy + sy;
+        if ty >= dst_h {
+            continue;
+        }
+        for sx in 0..sp.w {
+            let tx = dx + sx;
+            if tx >= dst_w {
+                continue;
+            }
+            let sidx = (sy * sp.w + sx) * 4;
+            let a = sp.pixels[sidx + 3];
+            if a == 0 {
+                continue;
+            }
+            let didx = (ty * dst_w + tx) * 4;
+            if a == 255 {
+                dst[didx] = sp.pixels[sidx];
+                dst[didx + 1] = sp.pixels[sidx + 1];
+                dst[didx + 2] = sp.pixels[sidx + 2];
+                dst[didx + 3] = 255;
+            } else {
+                let sa = a as u16;
+                let da = 255 - sa;
+                dst[didx] = ((sp.pixels[sidx] as u16 * sa + dst[didx] as u16 * da) / 255) as u8;
+                dst[didx + 1] = ((sp.pixels[sidx + 1] as u16 * sa + dst[didx + 1] as u16 * da) / 255) as u8;
+                dst[didx + 2] = ((sp.pixels[sidx + 2] as u16 * sa + dst[didx + 2] as u16 * da) / 255) as u8;
+                dst[didx + 3] = 255;
+            }
+        }
+    }
+}
+
+fn draw_box(
+    dst: &mut [u8],
+    dst_w: usize,
+    x0: usize,
+    y0: usize,
+    w: usize,
+    h: usize,
+    border: [u8; 4],
+    fill: [u8; 4],
+) {
+    for y in y0..(y0 + h) {
+        for x in x0..(x0 + w) {
+            let is_edge = x == x0 || y == y0 || x == x0 + w - 1 || y == y0 + h - 1;
+            let c = if is_edge { border } else { fill };
+            let idx = (y * dst_w + x) * 4;
+            dst[idx] = c[0];
+            dst[idx + 1] = c[1];
+            dst[idx + 2] = c[2];
+            dst[idx + 3] = c[3];
+        }
+    }
+}
+
+fn encode_rgba_png(w: u32, h: u32, rgba_bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, w, h);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().expect("png header");
+        writer.write_image_data(rgba_bytes).expect("png data");
+    }
+    out
+}
+
+/// Renderiza una hoja de sprites .PNG completa con todos los diseños 64x64 y 48x48
+pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
+    let w = 592usize;
+    let h = 474usize;
+    let mut buf = vec![0u8; w * h * 4];
+    for px in buf.chunks_exact_mut(4) {
+        px[0] = 20;
+        px[1] = 24;
+        px[2] = 24;
+        px[3] = 255;
+    }
+
+    let cell_bg = rgba(30, 35, 34, 255);
+    let cell_border = rgba(66, 76, 72, 255);
+
+    // Fila 1: 4 Tierra 64x64 + 4 Piedra 64x64
+    for i in 0..4 {
+        let x = 16 + i * 70;
+        draw_box(&mut buf, w, x - 1, 15, 66, 66, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, &atlas.earth[i], x, 16);
+
+        let x2 = 16 + (i + 4) * 70;
+        draw_box(&mut buf, w, x2 - 1, 15, 66, 66, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, &atlas.stone[i], x2, 16);
+    }
+
+    // Fila 2: 4 Mar 64x64 + 4 Árboles 64x64
+    for i in 0..4 {
+        let x = 16 + i * 70;
+        draw_box(&mut buf, w, x - 1, 91, 66, 66, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, &atlas.sea[i], x, 92);
+
+        let x2 = 16 + (i + 4) * 70;
+        draw_box(&mut buf, w, x2 - 1, 91, 66, 66, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, &atlas.trees[i], x2, 92);
+    }
+
+    // Fila 3: 2 Refugio (64x64) + 3 Arbustos (48x48) + 3 Recursos (48x48)
+    for i in 0..2 {
+        let x = 16 + i * 70;
+        draw_box(&mut buf, w, x - 1, 167, 66, 66, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, &atlas.refuge[i], x, 168);
+    }
+    for i in 0..3 {
+        let x = 162 + i * 56;
+        draw_box(&mut buf, w, x - 1, 175, 50, 50, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, &atlas.shrubs[i], x, 176);
+
+        let x2 = 342 + i * 56;
+        draw_box(&mut buf, w, x2 - 1, 175, 50, 50, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, &atlas.resources[i], x2, 176);
+    }
+
+    // Fila 4: 5 Herramientas 48x48 (Pala, Pico, Espada, Hacha, Azada)
+    for i in 0..atlas.tools.len() {
+        let x = 16 + i * 64;
+        draw_box(&mut buf, w, x - 1, 245, 50, 50, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, &atlas.tools[i], x, 246);
+    }
+
+    // Filas 5 y 6: Colonos Humanos Procedurales 48x48 con herramientas y carga en mano
+    let anims = [
+        (ColonistAnim::Idle, 0, 0, ToolKind::Shovel),
+        (ColonistAnim::Idle, 3, 0, ToolKind::Sword),
+        (ColonistAnim::Walk, 0, 1, ToolKind::Axe),
+        (ColonistAnim::Walk, 2, 1, ToolKind::Pickaxe),
+        (ColonistAnim::Work, 1, 1, ToolKind::Hoe),
+        (ColonistAnim::Work, 2, 1, ToolKind::Axe),
+        (ColonistAnim::Carry, 0, 0, ToolKind::None),
+        (ColonistAnim::Carry, 2, 1, ToolKind::None),
+        (ColonistAnim::Swim, 0, 0, ToolKind::None),
+        (ColonistAnim::Swim, 2, 1, ToolKind::None),
+    ];
+
+    for c_idx in 0..2 {
+        let app = ColonistAppearance::from_seed(seed.wrapping_add((c_idx as u64 + 1) * 7919));
+        let y = 312 + c_idx * 64;
+        for (a_idx, &(anim, frame, facing, tool)) in anims.iter().enumerate() {
+            let x = 16 + a_idx * 56;
+            draw_box(&mut buf, w, x - 1, y - 1, 50, 50, cell_border, cell_bg);
+            let carry = ((c_idx * 3 + a_idx) % 8) as u8;
+            let sp = generate_colonist_frame(&app, anim, frame, facing, carry, tool);
+            blit_into(&mut buf, w, h, &sp, x, y);
+        }
+    }
+
+    encode_rgba_png(w as u32, h as u32, &buf)
+}
+
+/// Renderiza una vista cenital .PNG de la semilla y tamaño actual del mundo
+pub fn export_world_map_png(world: &World) -> Vec<u8> {
+    let gw = world.grid_w;
+    let gh = world.grid_h;
+    let scale = if gw >= 80 { 4usize } else if gw >= 60 { 5usize } else { 6usize };
+    let w = gw * scale;
+    let h = gh * scale;
+    let mut buf = vec![0u8; w * h * 4];
+
+    for gy in 0..gh {
+        for gx in 0..gw {
+            let idx_cell = gy * gw + gx;
+            let c = world.tiles[idx_cell];
+            let mut col = match c.kind {
+                TileKind::Sea => {
+                    if c.variant % 2 == 1 {
+                        rgba(38, 94, 104, 255)
+                    } else {
+                        rgba(24, 64, 76, 255)
+                    }
+                }
+                TileKind::Earth => match c.variant % 4 {
+                    0 => rgba(88, 126, 58, 255),
+                    1 => rgba(84, 98, 56, 255),
+                    2 => rgba(64, 50, 38, 255),
+                    _ => rgba(124, 92, 64, 255),
+                },
+                TileKind::Stone => rgba(112, 120, 124, 255),
+            };
+            if world.storage_zones[idx_cell] {
+                col = rgba(212, 166, 72, 255);
+            }
+            for py in 0..scale {
+                for px in 0..scale {
+                    let idx = ((gy * scale + py) * w + (gx * scale + px)) * 4;
+                    buf[idx] = col[0];
+                    buf[idx + 1] = col[1];
+                    buf[idx + 2] = col[2];
+                    buf[idx + 3] = 255;
+                }
+            }
+        }
+    }
+
+    // Dibujar refugio central
+    let rx = ((world.refuge_x / TILE_SIZE as f32) * scale as f32) as usize;
+    let ry = ((world.refuge_y / TILE_SIZE as f32) * scale as f32) as usize;
+    for dy in 0..4 {
+        for dx in 0..4 {
+            let x = (rx + dx).min(w - 1);
+            let y = (ry + dy).min(h - 1);
+            let idx = (y * w + x) * 4;
+            buf[idx] = 248;
+            buf[idx + 1] = 178;
+            buf[idx + 2] = 68;
+            buf[idx + 3] = 255;
+        }
+    }
+
+    encode_rgba_png(w as u32, h as u32, &buf)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn png_export_produces_valid_png_signature() {
+        let atlas = PixelAtlas::generate(9001);
+        let bytes = export_atlas_png(9001, &atlas);
+        assert!(bytes.len() > 256);
+        assert_eq!(&bytes[..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
+    }
+}
