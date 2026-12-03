@@ -37,11 +37,17 @@ Plan de evolución por hitos del motor de colonia autónoma en **Rust WASM + Lua
 
 ---
 
-## Fase 4 — Construcción Modular, Necesidades y Cultivos (Próxima)
+## Fase 4 — Construcción Conectada de Troncos, Biomas Espaciales, Arbustos y Optimización (Completada salvo mejoras futuras)
 
-- [ ] **Planos y construcción en `64×64` (Constructor)**: Muros de piedra/madera, puertas, mesas de trabajo y chozas humanas construidas automáticamente con los recursos almacenados.
-- [ ] **Cultivos agrícolas y cocina (Granjero / Cocinero)**: Parcelas de siembra con Azada y fogones de comida elaborada para aprovechar la profesión de Cocinero.
-- [ ] **Enfermería y curación (Médico)**: Tratamiento de heridas/fatiga y descanso en camas cerca del refugio.
+- [x] **Regla estricta de herramientas y rediseño de Hacha/Pala**: Bloqueo en Lua 5.5.1 y `world.rs` para impedir picar piedra/mena con hacha o talar árboles con pico; sprites mejorados `48×48` y en mano para **Hacha barbada curva** y **Pala puntiaguda con empuñadura D**.
+- [x] **Paredes conectadas de troncos sin procesar (`16` máscaras NESW)**: Pincel `Pared (3M)` con empalizada cilíndrica de troncos que se unen automáticamente en horizontal, vertical, esquinas, T y cruces consumiendo `3` unidades de cualquier madera de bioma.
+- [x] **Biomas regionales espaciales y especies de madera**: Zonas de **Bosque de Roble**, **Taiga de Pinos**, **Pantano de Sauces**, **Costa de Palmas** y **Sierra Rocosa** con madera diferenciada (`Roble`, `Pino`, `Sauce`, `Palma`) e indicador vivo del bioma bajo la cámara.
+- [x] **Corte de arbustos (`Cortar` -> `Palos`)**: Nuevo pincel para marcar arbustos, cortarlos de forma autónoma y obtener **Palos** almacenables y contabilizados en el HUD.
+- [x] **Corrección anti-bloqueo y cercanía al spawn**: Guardas secuenciales (`assigned`) en Lua, liberación de reservas ante atascos (`stuck_timer`), desvío lateral de colisiones y paseo anclado a `home_x/home_y`.
+- [x] **Sueño autónomo al agotar energía**: Los colonos cansados (`energy <= 0.01`) interrumpen sus labores sin perder ítems ni dejar reservas bloqueadas, duermen con sprite acostado (`Sleep`) y recuperan su energía al `100%`.
+- [x] **Zonas de Cultivo con selector (Papas y Zanahorias)**: Pincel `Cultivo`, selector de semilla (*Papas* / *Zanahorias*), etapas de crecimiento en `64×64` e inspector de parcela para cambiar la cosecha de toda una zona contigua.
+- [x] **Modo Horizontal + Pantalla Completa Automática en Móvil y Optimización**: Aviso interactivo en móvil vertical + renderizado en punto fijo `16.16`, caché perezosa de sprites, BFS con caché de waypoints y ahorro de CPU en pausa.
+- [ ] **Cocina, Artesanía con Palos y Enfermería**: Uso de **Palos** en herramientas/antorchas, fogones para cocinar papas/zanahorias y curación avanzada en camas cerca del refugio.
 - [ ] **Regeneración orgánica de flora y lluvia serena**: Brotes jóvenes (`48×48`) y lluvias que expanden temporalmente el lodo húmedo.
 
 ---

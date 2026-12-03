@@ -31,9 +31,33 @@ pub enum TileKind {
     Stone = 2,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TileBiome {
+    OakForest = 0,     // Bosque de Roble -> Madera de Roble
+    PineTaiga = 1,     // Taiga de Pinos -> Madera de Pino
+    WillowSwamp = 2,   // Pantano de Sauces -> Madera de Sauce
+    PalmCoast = 3,     // Costa de Palmas -> Madera de Palma
+    RockyHighland = 4, // Sierra Rocosa -> Menas y Pino
+    DeepSea = 5,       // Mar
+}
+
+impl TileBiome {
+    pub fn label_es(self) -> &'static str {
+        match self {
+            TileBiome::OakForest => "Bosque de Roble",
+            TileBiome::PineTaiga => "Taiga de Pinos",
+            TileBiome::WillowSwamp => "Pantano de Sauces",
+            TileBiome::PalmCoast => "Costa de Palmas",
+            TileBiome::RockyHighland => "Sierra Rocosa",
+            TileBiome::DeepSea => "Mar Abierto",
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct TileCell {
     pub kind: TileKind,
+    pub biome: TileBiome,
     pub variant: u8,
     pub elevation: f32,
     pub moisture: f32,
@@ -159,18 +183,123 @@ pub struct WorldProp {
     pub designated: bool,
 }
 
+pub const WOOD_WALL_COST: i32 = 3;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WallState {
+    None = 0,
+    WoodBlueprint = 1,
+    WoodWall = 2,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct WallCell {
+    pub state: WallState,
+    pub progress: f32,
+    pub reserved_by: Option<u32>,
+}
+
+impl Default for WallCell {
+    fn default() -> Self {
+        Self {
+            state: WallState::None,
+            progress: 0.0,
+            reserved_by: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CropKind {
+    Potato = 0, // Papas
+    Carrot = 1, // Zanahorias
+}
+
+impl CropKind {
+    pub fn from_u8(v: u8) -> Self {
+        match v {
+            1 => CropKind::Carrot,
+            _ => CropKind::Potato,
+        }
+    }
+
+    pub fn label_es(self) -> &'static str {
+        match self {
+            CropKind::Potato => "Papas",
+            CropKind::Carrot => "Zanahorias",
+        }
+    }
+
+    pub fn to_floor_item(self) -> FloorItemKind {
+        match self {
+            CropKind::Potato => FloorItemKind::Potato,
+            CropKind::Carrot => FloorItemKind::Carrot,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CropStage {
+    Untilled = 0,
+    Planted = 1,
+    Growing = 2,
+    Mature = 3,
+}
+
+impl CropStage {
+    pub fn label_es(self) -> &'static str {
+        match self {
+            CropStage::Untilled => "Sin sembrar",
+            CropStage::Planted => "Recién sembrado",
+            CropStage::Growing => "Creciendo",
+            CropStage::Mature => "Listo para cosechar",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct FarmCell {
+    pub active: bool,
+    pub crop: CropKind,
+    pub stage: CropStage,
+    pub growth: f32,
+    pub reserved_by: Option<u32>,
+}
+
+impl Default for FarmCell {
+    fn default() -> Self {
+        Self {
+            active: false,
+            crop: CropKind::Potato,
+            stage: CropStage::Untilled,
+            growth: 0.0,
+            reserved_by: None,
+        }
+    }
+}
+
+pub const COLONIST_WANDER_RADIUS: f32 = 175.0;
+pub const COLONIST_HOME_LEASH_RADIUS: f32 = 250.0;
+pub const COLONIST_AUTONOMOUS_SEARCH_RADIUS: f32 = 480.0;
+
 /// Tipos de objetos físicos tirados en el suelo o depositados en zonas de almacenamiento.
-/// Sus códigos 0..=7 coinciden directamente con `carry_kind` en `pixel_art::generate_colonist_frame`.
+/// Sus códigos 0..=13 coinciden directamente con `carry_kind` en `pixel_art::generate_colonist_frame`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FloorItemKind {
-    Wood = 0,
+    Wood = 0,       // Madera de Roble
     Stone = 1,
     Berries = 2,
-    Shovel = 3,  // Pala
-    Pickaxe = 4, // Pico
-    Sword = 5,   // Espada
-    Axe = 6,     // Hacha
-    Hoe = 7,     // Azada
+    Shovel = 3,     // Pala
+    Pickaxe = 4,    // Pico
+    Sword = 5,      // Espada
+    Axe = 6,        // Hacha
+    Hoe = 7,        // Azada
+    Potato = 8,     // Papas
+    Carrot = 9,     // Zanahorias
+    Sticks = 10,    // Palos (al cortar arbustos)
+    WoodPine = 11,  // Madera de Pino
+    WoodWillow = 12,// Madera de Sauce
+    WoodPalm = 13,  // Madera de Palma
 }
 
 impl FloorItemKind {
@@ -183,7 +312,32 @@ impl FloorItemKind {
             4 => FloorItemKind::Pickaxe,
             5 => FloorItemKind::Sword,
             6 => FloorItemKind::Axe,
-            _ => FloorItemKind::Hoe,
+            7 => FloorItemKind::Hoe,
+            8 => FloorItemKind::Potato,
+            9 => FloorItemKind::Carrot,
+            10 => FloorItemKind::Sticks,
+            11 => FloorItemKind::WoodPine,
+            12 => FloorItemKind::WoodWillow,
+            _ => FloorItemKind::WoodPalm,
+        }
+    }
+
+    pub fn is_wood(self) -> bool {
+        matches!(
+            self,
+            FloorItemKind::Wood
+                | FloorItemKind::WoodPine
+                | FloorItemKind::WoodWillow
+                | FloorItemKind::WoodPalm
+        )
+    }
+
+    pub fn wood_from_tree_species(species: u8) -> Self {
+        match species % 4 {
+            0 => FloorItemKind::Wood,
+            1 => FloorItemKind::WoodPine,
+            2 => FloorItemKind::WoodWillow,
+            _ => FloorItemKind::WoodPalm,
         }
     }
 
@@ -211,7 +365,7 @@ impl FloorItemKind {
 
     pub fn label_es(self) -> &'static str {
         match self {
-            FloorItemKind::Wood => "Madera",
+            FloorItemKind::Wood => "Madera de Roble",
             FloorItemKind::Stone => "Piedra",
             FloorItemKind::Berries => "Bayas",
             FloorItemKind::Shovel => "Pala",
@@ -219,6 +373,12 @@ impl FloorItemKind {
             FloorItemKind::Sword => "Espada",
             FloorItemKind::Axe => "Hacha",
             FloorItemKind::Hoe => "Azada",
+            FloorItemKind::Potato => "Papas",
+            FloorItemKind::Carrot => "Zanahorias",
+            FloorItemKind::Sticks => "Palos",
+            FloorItemKind::WoodPine => "Madera de Pino",
+            FloorItemKind::WoodWillow => "Madera de Sauce",
+            FloorItemKind::WoodPalm => "Madera de Palma",
         }
     }
 }
@@ -245,6 +405,28 @@ pub enum ColonistIntent {
     PickupItem = 6,
     HaulToStorage = 7,
     Rest = 8,
+    Sleep = 9,
+    BuildWall = 10,
+    TendFarm = 11,
+    CutShrub = 12,
+}
+
+/// Valida que la herramienta equipada sea compatible con la labor:
+/// - No se puede picar piedra/mena con un Hacha (ni con Espada, Pala o Azada).
+/// - No se puede talar un árbol con un Pico (ni con Espada, Pala o Azada).
+/// - Cortar arbustos requiere Hacha, Espada, Azada o manos libres.
+/// - Labrar/cosechar cultivos requiere Azada, Pala o manos libres.
+pub fn tool_compatible_with_intent(tool: ToolKind, intent: ColonistIntent) -> bool {
+    match intent {
+        ColonistIntent::GatherWood => matches!(tool, ToolKind::Axe | ToolKind::None),
+        ColonistIntent::GatherStone => matches!(tool, ToolKind::Pickaxe | ToolKind::None),
+        ColonistIntent::CutShrub => matches!(
+            tool,
+            ToolKind::Axe | ToolKind::Sword | ToolKind::Hoe | ToolKind::None
+        ),
+        ColonistIntent::TendFarm => matches!(tool, ToolKind::Hoe | ToolKind::Shovel | ToolKind::None),
+        _ => true,
+    }
 }
 
 #[derive(Clone)]
@@ -256,6 +438,8 @@ pub struct Colonist {
     pub appearance: ColonistAppearance,
     pub x: f32,
     pub y: f32,
+    pub home_x: f32,
+    pub home_y: f32,
     pub vx: f32,
     pub vy: f32,
     pub facing: u8,
@@ -264,15 +448,23 @@ pub struct Colonist {
     pub intent: ColonistIntent,
     pub target_prop_id: Option<u32>,
     pub target_item_id: Option<u32>,
+    pub target_wall_tile: Option<usize>,
+    pub target_farm_tile: Option<usize>,
     pub target_x: f32,
     pub target_y: f32,
     pub work_progress: f32,
+    pub stuck_timer: f32,
+    pub last_dist_to_target: f32,
+    pub idle_timer: f32,
+    pub cached_wp_x: f32,
+    pub cached_wp_y: f32,
+    pub wp_refresh_timer: f32,
     pub equipped_tool: ToolKind,
     pub carrying_item: Option<FloorItemKind>,
     pub carry_amount: i32,
     pub energy: f32,
-    /// Cache de 80 frames (5 animaciones x 4 direcciones x 4 frames) para la herramienta y carga actuales
-    frames: Vec<Sprite>,
+    /// Cache perezosa de 96 frames (6 animaciones x 4 direcciones x 4 frames); se sintetiza bajo demanda
+    frames: Vec<Option<Sprite>>,
 }
 
 impl Colonist {
@@ -333,39 +525,36 @@ impl Colonist {
         true
     }
 
-    /// Regenera la caché de 80 sprites 48x48 únicamente cuando cambia la herramienta equipada o el objeto cargado
+    /// Limpia la caché perezosa cuando cambia la herramienta equipada o el objeto cargado
     pub fn rebuild_sprite_cache(&mut self) {
-        self.frames.clear();
-        let carry_code = self.carrying_item.map_or(0u8, |k| k as u8);
-        let anims = [
-            ColonistAnim::Idle,
-            ColonistAnim::Walk,
-            ColonistAnim::Work,
-            ColonistAnim::Carry,
-            ColonistAnim::Swim,
-        ];
-        for &anim in &anims {
-            for facing in 0..4u8 {
-                for frame in 0..4usize {
-                    self.frames.push(generate_colonist_frame(
-                        &self.appearance,
-                        anim,
-                        frame,
-                        facing,
-                        carry_code,
-                        self.equipped_tool,
-                    ));
-                }
-            }
+        if self.frames.len() != 96 {
+            self.frames = vec![None; 96];
+        } else {
+            self.frames.fill(None);
         }
     }
 
-    pub fn current_sprite(&self) -> &Sprite {
-        let a = self.anim as usize;
+    /// Obtiene el sprite actual sintetizándolo bajo demanda para evitar tirones al fundar colonias grandes
+    pub fn get_or_build_sprite(&mut self) -> &Sprite {
+        if self.frames.len() != 96 {
+            self.frames = vec![None; 96];
+        }
+        let a = (self.anim as usize).min(5);
         let f = (self.anim_time as usize) % 4;
-        let dir = (self.facing as usize) % 4;
+        let dir = if self.anim == ColonistAnim::Sleep { 0 } else { (self.facing as usize) % 4 };
         let idx = (a * 16) + (dir * 4) + f;
-        &self.frames[idx]
+        if self.frames[idx].is_none() {
+            let carry_code = self.carrying_item.map_or(0u8, |k| k as u8);
+            self.frames[idx] = Some(generate_colonist_frame(
+                &self.appearance,
+                self.anim,
+                f,
+                dir as u8,
+                carry_code,
+                self.equipped_tool,
+            ));
+        }
+        self.frames[idx].as_ref().unwrap()
     }
 }
 
@@ -408,6 +597,8 @@ pub struct World {
 
     pub tiles: Vec<TileCell>,
     pub storage_zones: Vec<bool>,
+    pub walls: Vec<WallCell>,
+    pub farm_plots: Vec<FarmCell>,
     pub props: Vec<WorldProp>,
     pub floor_items: Vec<FloorItem>,
     pub next_item_id: u32,
@@ -421,13 +612,25 @@ pub struct World {
 
     // Totales almacenados en zonas + contadores de apoyo y designaciones
     pub wood: i32,
+    pub wood_oak: i32,
+    pub wood_pine: i32,
+    pub wood_willow: i32,
+    pub wood_palm: i32,
+    pub sticks: i32,
     pub stone: i32,
     pub food: i32,
+    pub potatoes: i32,
+    pub carrots: i32,
     pub loose_items_count: i32,
     pub stored_items_count: i32,
     pub storage_cells_count: i32,
     pub designated_trees_count: i32,
     pub designated_ores_count: i32,
+    pub designated_shrubs_count: i32,
+    pub wall_blueprints_count: i32,
+    pub built_walls_count: i32,
+    pub farm_cells_count: i32,
+    pub farm_tasks_count: i32,
 
     pub cycle: i32,
     pub time_of_day: f32, // 0.0 .. 1.0
@@ -444,10 +647,17 @@ pub struct World {
     pub selected_colonist_id: Option<u32>,
     pub selected_prop_id: Option<u32>,
     pub selected_item_id: Option<u32>,
+    pub selected_farm_tile: Option<usize>,
 
     pub framebuffer: Vec<u8>,
     pub fb_w: usize,
     pub fb_h: usize,
+
+    // Búferes reutilizables para evitar asignaciones de memoria por frame en móvil y PC
+    bfs_parent: Vec<i32>,
+    bfs_queue: VecDeque<i32>,
+    waypoints_scratch: Vec<(f32, f32)>,
+    draw_list_scratch: Vec<(f32, u8, usize)>,
 }
 
 impl World {
@@ -477,6 +687,8 @@ impl World {
             grid_h: gh,
             tiles: Vec::with_capacity(gw * gh),
             storage_zones: vec![false; gw * gh],
+            walls: vec![WallCell::default(); gw * gh],
+            farm_plots: vec![FarmCell::default(); gw * gh],
             props: Vec::new(),
             floor_items: Vec::new(),
             next_item_id: 1,
@@ -487,13 +699,25 @@ impl World {
             refuge_x: (gw as f32 * 0.5) * TILE_SIZE as f32,
             refuge_y: (gh as f32 * 0.5) * TILE_SIZE as f32,
             wood: 0,
+            wood_oak: 0,
+            wood_pine: 0,
+            wood_willow: 0,
+            wood_palm: 0,
+            sticks: 0,
             stone: 0,
             food: 0,
+            potatoes: 0,
+            carrots: 0,
             loose_items_count: 0,
             stored_items_count: 0,
             storage_cells_count: 0,
             designated_trees_count: 0,
             designated_ores_count: 0,
+            designated_shrubs_count: 0,
+            wall_blueprints_count: 0,
+            built_walls_count: 0,
+            farm_cells_count: 0,
+            farm_tasks_count: 0,
             cycle: 1,
             time_of_day: 0.22,
             sim_time: 0.0,
@@ -507,9 +731,14 @@ impl World {
             selected_colonist_id: None,
             selected_prop_id: None,
             selected_item_id: None,
+            selected_farm_tile: None,
             framebuffer: vec![0; fb_w.max(1) * fb_h.max(1) * 4],
             fb_w: fb_w.max(1),
             fb_h: fb_h.max(1),
+            bfs_parent: vec![-1; gw * gh],
+            bfs_queue: VecDeque::with_capacity(512),
+            waypoints_scratch: Vec::with_capacity(16),
+            draw_list_scratch: Vec::with_capacity(256),
         };
         w.regenerate_with_config(seed, map_size_code, w.colony_name.clone());
         w
@@ -546,6 +775,9 @@ impl World {
         self.tiles.clear();
         self.tiles.reserve(gw * gh);
         self.storage_zones = vec![false; gw * gh];
+        self.walls = vec![WallCell::default(); gw * gh];
+        self.farm_plots = vec![FarmCell::default(); gw * gh];
+        self.bfs_parent.resize(gw * gh, -1);
         self.props.clear();
         self.floor_items.clear();
         self.next_item_id = 1;
@@ -660,6 +892,7 @@ impl World {
 
                 self.tiles.push(TileCell {
                     kind,
+                    biome: TileBiome::OakForest,
                     variant: 0,
                     elevation,
                     moisture,
@@ -667,7 +900,7 @@ impl World {
             }
         }
 
-        // 2. Elegir claro habitable orgánico para el Refugio (no siempre en el centro exacto)
+        // 2. Elegir claro habitable orgánico para el Refugio en terreno fértil (evita quedar encerrado en roca o agua)
         let (rx_base, ry_base) = if land_count > 0 {
             let avg_x = (land_sum_x / land_count as f32).round() as i32;
             let avg_y = (land_sum_y / land_count as f32).round() as i32;
@@ -683,15 +916,35 @@ impl World {
 
         let mut rx_tile = rx_base;
         let mut ry_tile = ry_base;
-        if self.tiles[ry_tile * gw + rx_tile].kind == TileKind::Sea {
-            // Buscar la loseta de tierra firme más cercana si el punto cayó en agua
-            let mut best_d = i32::MAX;
-            for gy in 4..(gh - 4) {
-                for gx in 4..(gw - 4) {
+        let count_earth_neighbors = |cx_t: usize, cy_t: usize| -> i32 {
+            let mut earth_n = 0i32;
+            for oy in -3i32..=3 {
+                for ox in -3i32..=3 {
+                    let nx = cx_t as i32 + ox;
+                    let ny = cy_t as i32 + oy;
+                    if nx >= 1 && ny >= 1 && (nx as usize) + 1 < gw && (ny as usize) + 1 < gh {
+                        if self.tiles[ny as usize * gw + nx as usize].kind == TileKind::Earth {
+                            earth_n += 1;
+                        }
+                    }
+                }
+            }
+            earth_n
+        };
+
+        if self.tiles[ry_tile * gw + rx_tile].kind != TileKind::Earth
+            || count_earth_neighbors(rx_tile, ry_tile) < 28
+        {
+            let mut best_score = i32::MIN;
+            for gy in 5..(gh - 5) {
+                for gx in 5..(gw - 5) {
                     if self.tiles[gy * gw + gx].kind == TileKind::Earth {
-                        let d = (gx as i32 - rx_base as i32).pow(2) + (gy as i32 - ry_base as i32).pow(2);
-                        if d < best_d {
-                            best_d = d;
+                        let earth_cov = count_earth_neighbors(gx, gy);
+                        let dist2 = (gx as i32 - rx_base as i32).pow(2)
+                            + (gy as i32 - ry_base as i32).pow(2);
+                        let score = earth_cov * 16 - dist2;
+                        if score > best_score {
+                            best_score = score;
                             rx_tile = gx;
                             ry_tile = gy;
                         }
@@ -700,49 +953,81 @@ impl World {
             }
         }
 
-        for dy in -3i32..=3 {
-            for dx in -3i32..=3 {
+        for dy in -4i32..=4 {
+            for dx in -4i32..=4 {
                 let tx = (rx_tile as i32 + dx).clamp(1, gw as i32 - 2) as usize;
                 let ty = (ry_tile as i32 + dy).clamp(1, gh as i32 - 2) as usize;
                 let dist2 = (dx * dx + dy * dy) as f32;
-                let jitter = (fbm_2d(tx as f32 * 0.65, ty as f32 * 0.65, seed + 713, 2) - 0.5) * 3.2;
-                if dist2 <= 2.1 || dist2 <= 6.6 + jitter {
+                let jitter = (fbm_2d(tx as f32 * 0.65, ty as f32 * 0.65, seed + 713, 2) - 0.5) * 4.0;
+                if dist2 <= 4.5 || dist2 <= 12.5 + jitter {
                     let idx = ty * gw + tx;
-                    self.tiles[idx].kind = TileKind::Earth;
-                    self.tiles[idx].elevation = (self.sea_level + 0.16).clamp(0.45, 0.56);
-                    self.tiles[idx].moisture = (0.50 + moisture_bias * 0.5).clamp(0.25, 0.78);
+                    if self.tiles[idx].kind != TileKind::Sea || dist2 <= 5.0 {
+                        self.tiles[idx].kind = TileKind::Earth;
+                        self.tiles[idx].elevation = (self.sea_level + 0.16).clamp(0.45, 0.56);
+                        self.tiles[idx].moisture = (0.50 + moisture_bias * 0.5).clamp(0.25, 0.78);
+                    }
                 }
             }
         }
         self.refuge_x = (rx_tile as f32 + 0.5) * TILE_SIZE as f32;
         self.refuge_y = (ry_tile as f32 + 0.5) * TILE_SIZE as f32;
 
-        // 2b. Subtexturas coherentes por bioma (Césped completo, Musgo, Lodo húmedo, Arcilla y Bajío/Mar profundo)
+        // 2b. Biomas regionales por loseta + subtexturas coherentes (Roble, Pino, Sauce, Palma y Sierra)
         for gy in 0..gh {
             for gx in 0..gw {
                 let near_sea = self.is_near_sea(gx, gy);
                 let near_land = self.is_near_land(gx, gy);
                 let idx = gy * gw + gx;
                 let cell = self.tiles[idx];
+
+                let temp_n = fbm_2d(
+                    gx as f32 * 0.068 + off_x * 0.35 + 11.3,
+                    gy as f32 * 0.068 + off_y * 0.35,
+                    seed + 1201,
+                    3,
+                );
+                let humid_n = fbm_2d(
+                    gx as f32 * 0.068 + off_x * 0.35,
+                    gy as f32 * 0.068 + off_y * 0.35 + 27.9,
+                    seed + 1409,
+                    3,
+                );
+
+                let cell_biome = match cell.kind {
+                    TileKind::Sea => TileBiome::DeepSea,
+                    TileKind::Stone => TileBiome::RockyHighland,
+                    TileKind::Earth => {
+                        if near_sea || (cell.elevation < self.sea_level + 0.11 && temp_n > 0.44) {
+                            TileBiome::PalmCoast
+                        } else if humid_n > 0.56 || cell.moisture > 0.62 {
+                            TileBiome::WillowSwamp
+                        } else if temp_n < 0.46 || cell.elevation > 0.53 {
+                            TileBiome::PineTaiga
+                        } else {
+                            TileBiome::OakForest
+                        }
+                    }
+                };
+                self.tiles[idx].biome = cell_biome;
+
                 self.tiles[idx].variant = match cell.kind {
                     TileKind::Sea => {
-                        if near_land {
-                            1
-                        } else {
-                            0
-                        }
+                        if near_land { 1 } else { 0 }
                     }
-                    TileKind::Earth => {
-                        if near_sea || (cell.moisture > 0.64 && cell.elevation < self.sea_level + 0.18) {
-                            2 // Lodo húmedo
-                        } else if cell.moisture < 0.40 || (self.biome == BiomeArchetype::AridPlateau && cell.moisture < 0.56) {
-                            3 // Tierra seca / arcilla
-                        } else if cell.moisture > 0.48 {
-                            0 // Césped completo
-                        } else {
-                            1 // Tierra con musgo
+                    TileKind::Earth => match cell_biome {
+                        TileBiome::PalmCoast => {
+                            if near_sea { 2 } else { 3 }
                         }
-                    }
+                        TileBiome::WillowSwamp => {
+                            if cell.moisture > 0.60 { 2 } else { 1 }
+                        }
+                        TileBiome::PineTaiga => {
+                            if cell.moisture < 0.44 { 3 } else { 1 }
+                        }
+                        _ => {
+                            if cell.moisture > 0.48 { 0 } else { 1 }
+                        }
+                    },
                     TileKind::Stone => (hash2d(gx as i32, gy as i32, seed + 19) % 4) as u8,
                 };
             }
@@ -813,20 +1098,17 @@ impl World {
                 } else {
                     let tree_chance = 0.24 * self.forest_density;
                     let ore_on_earth_chance = if self.biome == BiomeArchetype::AridPlateau { 0.06 } else { 0.03 };
+                    let biome_species = match cell.biome {
+                        TileBiome::OakForest => 0,
+                        TileBiome::PineTaiga | TileBiome::RockyHighland => 1,
+                        TileBiome::WillowSwamp => 2,
+                        TileBiome::PalmCoast | TileBiome::DeepSea => 3,
+                    };
                     if r < tree_chance {
-                        let species = if near_sea {
-                            3
-                        } else if cell.moisture > 0.56 {
-                            2
-                        } else if cell.elevation > 0.53 {
-                            1
-                        } else {
-                            0
-                        };
                         self.props.push(WorldProp {
                             id: next_prop_id,
                             kind: PropKind::Tree,
-                            subtype: species,
+                            subtype: biome_species,
                             x: px,
                             y: py,
                             amount: 4,
@@ -848,13 +1130,13 @@ impl World {
                             designated: false,
                         });
                         next_prop_id += 1;
-                    } else if r < tree_chance + ore_on_earth_chance + 0.12 {
-                        let shrub_species = if near_sea {
+                    } else if r < tree_chance + ore_on_earth_chance + 0.13 {
+                        let shrub_species = if near_sea || cell.biome == TileBiome::PalmCoast {
                             2
-                        } else if rng.next_f32() < 0.62 {
-                            0
-                        } else {
+                        } else if cell.biome == TileBiome::WillowSwamp || rng.next_f32() < 0.40 {
                             1
+                        } else {
+                            0
                         };
                         self.props.push(WorldProp {
                             id: next_prop_id,
@@ -869,7 +1151,7 @@ impl World {
                         next_prop_id += 1;
                     } else if r < tree_chance + ore_on_earth_chance + 0.17 {
                         let item_kind = match rng.next_u64() % 3 {
-                            0 => FloorItemKind::Wood,
+                            0 => FloorItemKind::wood_from_tree_species(biome_species),
                             1 => FloorItemKind::Stone,
                             _ => FloorItemKind::Berries,
                         };
@@ -922,16 +1204,21 @@ impl World {
         }
         let extra_tools = match map_size_code {
             0 => 3,
-            1 => 5,
-            2 => 8,
-            _ => 12,
+            1 => 4,
+            2 => 6,
+            _ => 8,
         };
         let mut placed = 0;
         let mut attempts = 0;
         while placed < extra_tools && attempts < 140 {
             attempts += 1;
-            let gx = rng.range_i32(3, (gw - 3) as i32) as usize;
-            let gy = rng.range_i32(3, (gh - 3) as i32) as usize;
+            let dx = rng.range_i32(-7, 8);
+            let dy = rng.range_i32(-7, 8);
+            if dx.abs() + dy.abs() < 3 {
+                continue;
+            }
+            let gx = (rx_tile as i32 + dx).clamp(2, gw as i32 - 3) as usize;
+            let gy = (ry_tile as i32 + dy).clamp(2, gh as i32 - 3) as usize;
             if self.tiles[gy * gw + gx].kind != TileKind::Sea {
                 let tk = tool_pool[(rng.next_u64() as usize) % tool_pool.len()];
                 let px = (gx as f32 + 0.5) * TILE_SIZE as f32;
@@ -993,7 +1280,7 @@ impl World {
                 }
             }
 
-            let mut col = Colonist {
+            let col = Colonist {
                 id: (i + 1) as u32,
                 name: names[i % names.len()].to_string(),
                 role: primary.label_es().to_string(),
@@ -1001,6 +1288,8 @@ impl World {
                 appearance: ColonistAppearance::from_seed(cseed),
                 x: sx,
                 y: sy,
+                home_x: sx,
+                home_y: sy,
                 vx: 0.0,
                 vy: 0.0,
                 facing: (i % 4) as u8,
@@ -1009,16 +1298,23 @@ impl World {
                 intent: ColonistIntent::Idle,
                 target_prop_id: None,
                 target_item_id: None,
+                target_wall_tile: None,
+                target_farm_tile: None,
                 target_x: sx,
                 target_y: sy,
                 work_progress: 0.0,
+                stuck_timer: 0.0,
+                last_dist_to_target: 0.0,
+                idle_timer: 0.0,
+                cached_wp_x: sx,
+                cached_wp_y: sy,
+                wp_refresh_timer: 0.0,
                 equipped_tool: ToolKind::None,
                 carrying_item: None,
                 carry_amount: 0,
                 energy: 1.0,
-                frames: Vec::new(),
+                frames: vec![None; 96],
             };
-            col.rebuild_sprite_cache();
             self.colonists.push(col);
         }
 
@@ -1028,6 +1324,7 @@ impl World {
         self.selected_colonist_id = None;
         self.selected_prop_id = None;
         self.selected_item_id = None;
+        self.selected_farm_tile = None;
         self.recount_storage_totals();
     }
 
@@ -1053,13 +1350,13 @@ impl World {
         id
     }
 
-    /// Marca o borra una celda como zona de almacenamiento (solo sobre Tierra o Piedra)
+    /// Marca o borra una celda como zona de almacenamiento (solo sobre Tierra o Piedra sin muro ni cultivo)
     pub fn set_storage_zone_tile(&mut self, gx: usize, gy: usize, active: bool) -> bool {
         if gx >= self.grid_w || gy >= self.grid_h {
             return false;
         }
         let idx = gy * self.grid_w + gx;
-        if active && self.tiles[idx].kind == TileKind::Sea {
+        if active && (self.tiles[idx].kind == TileKind::Sea || self.walls[idx].state != WallState::None || self.farm_plots[idx].active) {
             return false;
         }
         let rx_tile = (self.refuge_x / TILE_SIZE as f32).floor() as usize;
@@ -1067,9 +1364,298 @@ impl World {
         if active && gx == rx_tile && gy == ry_tile {
             return false;
         }
+        if self.storage_zones[idx] == active {
+            return false;
+        }
         self.storage_zones[idx] = active;
         self.recount_storage_totals();
         true
+    }
+
+    /// Coloca un plano de pared de madera en la loseta indicada
+    pub fn set_wall_blueprint_tile(&mut self, gx: usize, gy: usize) -> bool {
+        if gx >= self.grid_w || gy >= self.grid_h {
+            return false;
+        }
+        let idx = gy * self.grid_w + gx;
+        if self.tiles[idx].kind == TileKind::Sea
+            || self.walls[idx].state != WallState::None
+            || self.storage_zones[idx]
+            || self.farm_plots[idx].active
+        {
+            return false;
+        }
+        let rx_tile = (self.refuge_x / TILE_SIZE as f32).floor() as usize;
+        let ry_tile = (self.refuge_y / TILE_SIZE as f32).floor() as usize;
+        if gx == rx_tile && gy == ry_tile {
+            return false;
+        }
+        self.walls[idx] = WallCell {
+            state: WallState::WoodBlueprint,
+            progress: 0.0,
+            reserved_by: None,
+        };
+        self.recount_storage_totals();
+        true
+    }
+
+    /// Marca una celda como zona de cultivo de Papas o Zanahorias (solo sobre Tierra firme libre)
+    pub fn set_farm_zone_tile(&mut self, gx: usize, gy: usize, crop: CropKind) -> bool {
+        if gx >= self.grid_w || gy >= self.grid_h {
+            return false;
+        }
+        let idx = gy * self.grid_w + gx;
+        if self.tiles[idx].kind != TileKind::Earth
+            || self.walls[idx].state != WallState::None
+            || self.storage_zones[idx]
+        {
+            return false;
+        }
+        let rx_tile = (self.refuge_x / TILE_SIZE as f32).floor() as usize;
+        let ry_tile = (self.refuge_y / TILE_SIZE as f32).floor() as usize;
+        if gx == rx_tile && gy == ry_tile {
+            return false;
+        }
+        if self.farm_plots[idx].active {
+            if self.farm_plots[idx].crop == crop {
+                return false;
+            }
+            self.farm_plots[idx].crop = crop;
+            if self.farm_plots[idx].stage != CropStage::Untilled {
+                self.farm_plots[idx].stage = CropStage::Untilled;
+                self.farm_plots[idx].growth = 0.0;
+            }
+            self.farm_plots[idx].reserved_by = None;
+            self.recount_storage_totals();
+            return true;
+        }
+        self.farm_plots[idx] = FarmCell {
+            active: true,
+            crop,
+            stage: CropStage::Untilled,
+            growth: 0.0,
+            reserved_by: None,
+        };
+        self.recount_storage_totals();
+        true
+    }
+
+    /// Cambia el cultivo (Papas/Zanahorias) en una celda o en toda la zona contigua de cultivo
+    pub fn set_farm_zone_crop(&mut self, tile_idx: usize, crop: CropKind, apply_connected: bool) -> bool {
+        if tile_idx >= self.farm_plots.len() || !self.farm_plots[tile_idx].active {
+            return false;
+        }
+        if !apply_connected {
+            self.farm_plots[tile_idx].crop = crop;
+            if self.farm_plots[tile_idx].stage != CropStage::Untilled {
+                self.farm_plots[tile_idx].stage = CropStage::Untilled;
+                self.farm_plots[tile_idx].growth = 0.0;
+            }
+            self.farm_plots[tile_idx].reserved_by = None;
+            self.recount_storage_totals();
+            return true;
+        }
+
+        let gw = self.grid_w;
+        let gh = self.grid_h;
+        let mut visited = vec![false; gw * gh];
+        let mut q = VecDeque::new();
+        visited[tile_idx] = true;
+        q.push_back(tile_idx);
+        let mut changed = false;
+
+        while let Some(cur) = q.pop_front() {
+            if self.farm_plots[cur].crop != crop {
+                self.farm_plots[cur].crop = crop;
+                if self.farm_plots[cur].stage != CropStage::Untilled {
+                    self.farm_plots[cur].stage = CropStage::Untilled;
+                    self.farm_plots[cur].growth = 0.0;
+                }
+                self.farm_plots[cur].reserved_by = None;
+                changed = true;
+            }
+            let cx = cur % gw;
+            let cy = cur / gw;
+            for (dx, dy) in [(1isize, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nx = cx as isize + dx;
+                let ny = cy as isize + dy;
+                if nx >= 0 && ny >= 0 && (nx as usize) < gw && (ny as usize) < gh {
+                    let nidx = ny as usize * gw + nx as usize;
+                    if !visited[nidx] && self.farm_plots[nidx].active {
+                        visited[nidx] = true;
+                        q.push_back(nidx);
+                    }
+                }
+            }
+        }
+        if changed {
+            self.recount_storage_totals();
+        }
+        changed
+    }
+
+    pub fn count_connected_farm_cells(&self, start_idx: usize) -> usize {
+        if start_idx >= self.farm_plots.len() || !self.farm_plots[start_idx].active {
+            return 0;
+        }
+        let gw = self.grid_w;
+        let gh = self.grid_h;
+        let mut visited = vec![false; gw * gh];
+        let mut q = VecDeque::new();
+        visited[start_idx] = true;
+        q.push_back(start_idx);
+        let mut count = 0;
+        while let Some(cur) = q.pop_front() {
+            count += 1;
+            let cx = cur % gw;
+            let cy = cur / gw;
+            for (dx, dy) in [(1isize, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nx = cx as isize + dx;
+                let ny = cy as isize + dy;
+                if nx >= 0 && ny >= 0 && (nx as usize) < gw && (ny as usize) < gh {
+                    let nidx = ny as usize * gw + nx as usize;
+                    if !visited[nidx] && self.farm_plots[nidx].active {
+                        visited[nidx] = true;
+                        q.push_back(nidx);
+                    }
+                }
+            }
+        }
+        count
+    }
+
+    /// Borra zona de almacenamiento, plano/pared de madera o parcela de cultivo en una loseta
+    pub fn erase_tile_layers(&mut self, gx: usize, gy: usize) -> bool {
+        if gx >= self.grid_w || gy >= self.grid_h {
+            return false;
+        }
+        let idx = gy * self.grid_w + gx;
+        let mut changed = false;
+        if self.storage_zones[idx] {
+            self.storage_zones[idx] = false;
+            changed = true;
+        }
+        if self.farm_plots[idx].active {
+            self.farm_plots[idx] = FarmCell::default();
+            if self.selected_farm_tile == Some(idx) {
+                self.selected_farm_tile = None;
+            }
+            changed = true;
+        }
+        if self.walls[idx].state != WallState::None {
+            let was_built = self.walls[idx].state == WallState::WoodWall;
+            self.walls[idx] = WallCell::default();
+            if was_built {
+                let wx = (gx as f32 + 0.5) * TILE_SIZE as f32;
+                let wy = (gy as f32 + 0.5) * TILE_SIZE as f32;
+                self.spawn_floor_item(FloorItemKind::Wood, wx, wy, 2, false);
+            }
+            changed = true;
+        }
+        if changed {
+            self.recount_storage_totals();
+        }
+        changed
+    }
+
+    /// Consume madera almacenada en zonas de almacenamiento (Roble, Pino, Sauce o Palma) para construir paredes
+    pub fn consume_stored_wood(&mut self, mut needed: i32) -> bool {
+        if self.wood < needed {
+            return false;
+        }
+        for item in &mut self.floor_items {
+            if !item.in_storage || !item.kind.is_wood() || item.amount <= 0 {
+                continue;
+            }
+            let take = item.amount.min(needed);
+            item.amount -= take;
+            needed -= take;
+            if needed <= 0 {
+                break;
+            }
+        }
+        self.floor_items.retain(|it| it.amount > 0);
+        self.recount_storage_totals();
+        needed <= 0
+    }
+
+    /// Devuelve el nombre del bioma regional bajo la cámara actual
+    pub fn camera_biome_label(&self) -> &'static str {
+        let gx = ((self.cam_x / TILE_SIZE as f32).floor() as isize).clamp(0, self.grid_w as isize - 1) as usize;
+        let gy = ((self.cam_y / TILE_SIZE as f32).floor() as isize).clamp(0, self.grid_h as isize - 1) as usize;
+        let cell = self.tiles[gy * self.grid_w + gx];
+        if cell.biome == TileBiome::DeepSea {
+            self.biome.label_es()
+        } else {
+            cell.biome.label_es()
+        }
+    }
+
+    /// Calcula la máscara de conexión cardinal (N=1, E=2, S=4, O=8) para unir paredes o planos adyacentes
+    pub fn wall_connection_mask(&self, gx: usize, gy: usize, include_blueprints: bool) -> u8 {
+        let is_conn = |x: usize, y: usize| -> bool {
+            let st = self.walls[y * self.grid_w + x].state;
+            if include_blueprints {
+                st != WallState::None
+            } else {
+                st == WallState::WoodWall
+            }
+        };
+        let mut mask = 0u8;
+        if gy > 0 && is_conn(gx, gy - 1) {
+            mask |= 1;
+        }
+        if gx + 1 < self.grid_w && is_conn(gx + 1, gy) {
+            mask |= 2;
+        }
+        if gy + 1 < self.grid_h && is_conn(gx, gy + 1) {
+            mask |= 4;
+        }
+        if gx > 0 && is_conn(gx - 1, gy) {
+            mask |= 8;
+        }
+        mask
+    }
+
+    pub fn is_wall_blocked_world(&self, wx: f32, wy: f32) -> bool {
+        let gx = (wx / TILE_SIZE as f32).floor() as isize;
+        let gy = (wy / TILE_SIZE as f32).floor() as isize;
+        if gx < 0 || gy < 0 || (gx as usize) >= self.grid_w || (gy as usize) >= self.grid_h {
+            return true;
+        }
+        self.walls[gy as usize * self.grid_w + gx as usize].state == WallState::WoodWall
+    }
+
+    /// Ajusta cualquier coordenada a la loseta de tierra firme más cercana sin muros
+    pub fn clamp_to_nearest_land(&self, wx: f32, wy: f32) -> (f32, f32) {
+        let max_w_px = (self.grid_w as f32 - 1.5) * TILE_SIZE as f32;
+        let max_h_px = (self.grid_h as f32 - 1.5) * TILE_SIZE as f32;
+        let cx = wx.clamp(64.0, max_w_px);
+        let cy = wy.clamp(64.0, max_h_px);
+        let gx = (cx / TILE_SIZE as f32).floor() as i32;
+        let gy = (cy / TILE_SIZE as f32).floor() as i32;
+        if gx >= 0 && gy >= 0 && (gx as usize) < self.grid_w && (gy as usize) < self.grid_h {
+            if !self.is_tile_blocked(gx as usize, gy as usize) {
+                return (cx, cy);
+            }
+        }
+        for r in 1..=6 {
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    let nx = gx + dx;
+                    let ny = gy + dy;
+                    if nx >= 1 && ny >= 1 && (nx as usize) + 1 < self.grid_w && (ny as usize) + 1 < self.grid_h {
+                        if !self.is_tile_blocked(nx as usize, ny as usize) {
+                            return (
+                                (nx as f32 + 0.5) * TILE_SIZE as f32,
+                                (ny as f32 + 0.5) * TILE_SIZE as f32,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        (self.refuge_x, self.refuge_y)
     }
 
     /// Coloca automáticamente una zona de almacenamiento aleatoria 3x2 en terreno firme disponible
@@ -1087,7 +1673,10 @@ impl World {
                 for dx in 0..3 {
                     let gx = (cx + dx) as usize;
                     let gy = (cy + dy) as usize;
-                    if self.tiles[gy * self.grid_w + gx].kind == TileKind::Sea
+                    let idx = gy * self.grid_w + gx;
+                    if self.tiles[idx].kind == TileKind::Sea
+                        || self.walls[idx].state != WallState::None
+                        || self.farm_plots[idx].active
                         || (gx as i32 == rx_tile && gy as i32 == ry_tile)
                     {
                         valid = false;
@@ -1110,9 +1699,14 @@ impl World {
         false
     }
 
-    /// Busca una posición libre dentro de alguna zona de almacenamiento para depositar un objeto del piso
+    /// Busca una posición libre dentro de alguna zona de almacenamiento en O(N) sin ordenar todo el tablero
     pub fn find_storage_drop_spot(&self, near_x: f32, near_y: f32) -> Option<(f32, f32)> {
-        let mut candidates: Vec<(f32, f32, f32)> = Vec::new();
+        if self.storage_cells_count <= 0 {
+            return None;
+        }
+        let mut best_d2 = f32::MAX;
+        let mut best_pos: Option<(f32, f32)> = None;
+
         for gy in 0..self.grid_h {
             for gx in 0..self.grid_w {
                 if !self.storage_zones[gy * self.grid_w + gx] {
@@ -1120,35 +1714,36 @@ impl World {
                 }
                 let wx = (gx as f32 + 0.5) * TILE_SIZE as f32;
                 let wy = (gy as f32 + 0.5) * TILE_SIZE as f32;
-                // Contar cuántos objetos ya reposan en esta celda (máx. 3 por casilla para que se vea ordenado)
-                let count_here = self
-                    .floor_items
-                    .iter()
-                    .filter(|it| (it.x - wx).abs() < 26.0 && (it.y - wy).abs() < 26.0)
-                    .count();
+                let mut count_here = 0usize;
+                for it in &self.floor_items {
+                    if (it.x - wx).abs() < 26.0 && (it.y - wy).abs() < 26.0 {
+                        count_here += 1;
+                        if count_here >= 3 {
+                            break;
+                        }
+                    }
+                }
                 if count_here >= 3 {
                     continue;
                 }
-                let off_x = match count_here {
-                    0 => -12.0,
-                    1 => 12.0,
-                    _ => 0.0,
+                let (off_x, off_y) = match count_here {
+                    0 => (-12.0, -6.0),
+                    1 => (12.0, -6.0),
+                    _ => (0.0, 10.0),
                 };
-                let off_y = match count_here {
-                    0 => -6.0,
-                    1 => -6.0,
-                    _ => 10.0,
-                };
-                let dx = wx + off_x - near_x;
-                let dy = wy + off_y - near_y;
-                candidates.push((dx * dx + dy * dy, wx + off_x, wy + off_y));
+                let tx = wx + off_x;
+                let ty = wy + off_y;
+                let d2 = (tx - near_x).powi(2) + (ty - near_y).powi(2);
+                if d2 < best_d2 {
+                    best_d2 = d2;
+                    best_pos = Some((tx, ty));
+                }
             }
         }
-        candidates.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-        candidates.first().map(|&(_, x, y)| (x, y))
+        best_pos
     }
 
-    /// Marca o elimina designaciones de tala (mode=1) o minado de menas (mode=2), o desmarca (mode=0)
+    /// Marca o elimina designaciones: tala (mode=1), minado (mode=2), corte de arbustos (mode=3) o desmarca (mode=0)
     pub fn designate_at_world(&mut self, wx: f32, wy: f32, mode: u8) -> bool {
         let mut changed = false;
         let radius_sq = 38.0 * 38.0;
@@ -1170,6 +1765,12 @@ impl World {
                         || (prop.kind == PropKind::Resource && prop.subtype == 1))
                         && !prop.designated
                     {
+                        prop.designated = true;
+                        changed = true;
+                    }
+                }
+                3 => {
+                    if prop.kind == PropKind::Shrub && !prop.designated {
                         prop.designated = true;
                         changed = true;
                     }
@@ -1200,9 +1801,15 @@ impl World {
     }
 
     pub fn recount_storage_totals(&mut self) {
-        let mut wood = 0;
+        let mut wood_oak = 0;
+        let mut wood_pine = 0;
+        let mut wood_willow = 0;
+        let mut wood_palm = 0;
+        let mut sticks = 0;
         let mut stone = 0;
         let mut food = 0;
+        let mut potatoes = 0;
+        let mut carrots = 0;
         let mut loose = 0;
         let mut stored = 0;
 
@@ -1218,9 +1825,21 @@ impl World {
             if inside {
                 stored += 1;
                 match item.kind {
-                    FloorItemKind::Wood => wood += item.amount,
+                    FloorItemKind::Wood => wood_oak += item.amount,
+                    FloorItemKind::WoodPine => wood_pine += item.amount,
+                    FloorItemKind::WoodWillow => wood_willow += item.amount,
+                    FloorItemKind::WoodPalm => wood_palm += item.amount,
+                    FloorItemKind::Sticks => sticks += item.amount,
                     FloorItemKind::Stone => stone += item.amount,
                     FloorItemKind::Berries => food += item.amount,
+                    FloorItemKind::Potato => {
+                        potatoes += item.amount;
+                        food += item.amount;
+                    }
+                    FloorItemKind::Carrot => {
+                        carrots += item.amount;
+                        food += item.amount;
+                    }
                     _ => {}
                 }
             } else {
@@ -1228,12 +1847,35 @@ impl World {
             }
         }
 
-        self.wood = wood;
+        self.wood_oak = wood_oak;
+        self.wood_pine = wood_pine;
+        self.wood_willow = wood_willow;
+        self.wood_palm = wood_palm;
+        self.wood = wood_oak + wood_pine + wood_willow + wood_palm;
+        self.sticks = sticks;
         self.stone = stone;
         self.food = food;
+        self.potatoes = potatoes;
+        self.carrots = carrots;
         self.loose_items_count = loose;
         self.stored_items_count = stored;
         self.storage_cells_count = self.storage_zones.iter().filter(|&&v| v).count() as i32;
+        self.wall_blueprints_count = self
+            .walls
+            .iter()
+            .filter(|w| w.state == WallState::WoodBlueprint)
+            .count() as i32;
+        self.built_walls_count = self
+            .walls
+            .iter()
+            .filter(|w| w.state == WallState::WoodWall)
+            .count() as i32;
+        self.farm_cells_count = self.farm_plots.iter().filter(|f| f.active).count() as i32;
+        self.farm_tasks_count = self
+            .farm_plots
+            .iter()
+            .filter(|f| f.active && (f.stage == CropStage::Untilled || f.stage == CropStage::Mature))
+            .count() as i32;
         self.designated_trees_count = self
             .props
             .iter()
@@ -1248,6 +1890,11 @@ impl World {
                     && p.designated
                     && p.amount > 0
             })
+            .count() as i32;
+        self.designated_shrubs_count = self
+            .props
+            .iter()
+            .filter(|p| p.kind == PropKind::Shrub && p.designated && p.amount > 0)
             .count() as i32;
     }
 
@@ -1290,8 +1937,13 @@ impl World {
         self.tiles[gy as usize * self.grid_w + gx as usize].kind
     }
 
-    /// Calcula el siguiente punto intermedio evitando entrar al mar si existe ruta terrestre (BFS acotado).
-    fn next_land_step(&self, sx: f32, sy: f32, tx: f32, ty: f32) -> (f32, f32) {
+    pub fn is_tile_blocked(&self, gx: usize, gy: usize) -> bool {
+        let idx = gy * self.grid_w + gx;
+        self.tiles[idx].kind == TileKind::Sea || self.walls[idx].state == WallState::WoodWall
+    }
+
+    /// Calcula el siguiente punto intermedio evitando entrar al mar o atravesar paredes de madera (sin asignaciones por frame)
+    fn next_land_step(&mut self, sx: f32, sy: f32, tx: f32, ty: f32) -> (f32, f32) {
         let gw = self.grid_w as i32;
         let gh = self.grid_h as i32;
         let sgx = ((sx / TILE_SIZE as f32).floor() as i32).clamp(0, gw - 1);
@@ -1303,43 +1955,65 @@ impl World {
             return (tx, ty);
         }
 
-        // Comprobar rápidamente si el segmento en línea recta toca agua; si no, caminar directo
-        let steps = ((tx - sx).abs().max((ty - sy).abs()) / 32.0).ceil().clamp(1.0, 24.0) as i32;
-        let mut hits_sea = false;
-        for i in 1..=steps {
+        // Raycast con huella corporal (±9px X, -6.5..+5.5px Y) para que el colono no choque con esquinas en diagonal
+        let steps = ((tx - sx).abs().max((ty - sy).abs()) / 16.0).ceil().clamp(1.0, 48.0) as i32;
+        let mut hits_blocked = false;
+        let goal_is_solid = self.is_tile_blocked(tgx as usize, tgy as usize);
+        'ray: for i in 1..=steps {
             let t = i as f32 / steps as f32;
-            if self.tile_at_world(sx + (tx - sx) * t, sy + (ty - sy) * t) == TileKind::Sea {
-                hits_sea = true;
-                break;
+            let px = sx + (tx - sx) * t;
+            let py = sy + (ty - sy) * t;
+            for &(ox, oy) in &[(-9.0f32, -6.5f32), (9.0, -6.5), (-9.0, 5.5), (9.0, 5.5), (0.0, 0.0)] {
+                let gx = ((px + ox) / TILE_SIZE as f32).floor() as i32;
+                let gy = ((py + oy) / TILE_SIZE as f32).floor() as i32;
+                if gx < 0 || gy < 0 || gx >= gw || gy >= gh {
+                    hits_blocked = true;
+                    break 'ray;
+                }
+                if (gx != tgx || gy != tgy || goal_is_solid) && self.is_tile_blocked(gx as usize, gy as usize) {
+                    hits_blocked = true;
+                    break 'ray;
+                }
             }
         }
-        if !hits_sea {
+        if !hits_blocked {
             return (tx, ty);
         }
 
-        // BFS ligero hasta 400 nodos para rodear costas marinas sin bloquear el hilo
         let total = self.grid_w * self.grid_h;
-        let mut parent = vec![-1i32; total];
+        if self.bfs_parent.len() != total {
+            self.bfs_parent.resize(total, -1);
+        } else {
+            self.bfs_parent.fill(-1);
+        }
+        self.bfs_queue.clear();
+
         let start_idx = (sgy as usize * self.grid_w + sgx as usize) as i32;
         let goal_idx = (tgy as usize * self.grid_w + tgx as usize) as i32;
-        parent[start_idx as usize] = start_idx;
+        self.bfs_parent[start_idx as usize] = start_idx;
+        self.bfs_queue.push_back(start_idx);
 
-        let mut q = VecDeque::new();
-        q.push_back(start_idx);
         let mut found = false;
         let mut expanded = 0;
+        let mut best_tile = start_idx;
+        let mut best_d2 = (tgx - sgx) * (tgx - sgx) + (tgy - sgy) * (tgy - sgy);
 
-        while let Some(cur) = q.pop_front() {
+        while let Some(cur) = self.bfs_queue.pop_front() {
             if cur == goal_idx {
                 found = true;
                 break;
             }
             expanded += 1;
-            if expanded > 450 {
+            if expanded > 3600 {
                 break;
             }
             let cx = cur % gw;
             let cy = cur / gw;
+            let cur_d2 = (tgx - cx) * (tgx - cx) + (tgy - cy) * (tgy - cy);
+            if cur_d2 < best_d2 {
+                best_d2 = cur_d2;
+                best_tile = cur;
+            }
             for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
                 let nx = cx + dx;
                 let ny = cy + dy;
@@ -1347,24 +2021,29 @@ impl World {
                     continue;
                 }
                 let nidx = ny * gw + nx;
-                if parent[nidx as usize] != -1 {
+                if self.bfs_parent[nidx as usize] != -1 {
                     continue;
                 }
-                if self.tiles[nidx as usize].kind == TileKind::Sea && nidx != goal_idx {
+                if self.is_tile_blocked(nx as usize, ny as usize) && (nidx != goal_idx || goal_is_solid) {
                     continue;
                 }
-                parent[nidx as usize] = cur;
-                q.push_back(nidx);
+                self.bfs_parent[nidx as usize] = cur;
+                self.bfs_queue.push_back(nidx);
             }
         }
 
-        if !found {
-            return (tx, ty);
-        }
+        let target_step = if found {
+            goal_idx
+        } else if best_tile != start_idx {
+            best_tile
+        } else {
+            // Objetivo completamente sellado: mantener al colono en el borde libre sin empujar contra el muro
+            return (sx, sy);
+        };
 
-        let mut step = goal_idx;
-        while parent[step as usize] != start_idx && parent[step as usize] != step {
-            step = parent[step as usize];
+        let mut step = target_step;
+        while self.bfs_parent[step as usize] != start_idx && self.bfs_parent[step as usize] != step {
+            step = self.bfs_parent[step as usize];
         }
         let wx = ((step % gw) as f32 + 0.5) * TILE_SIZE as f32;
         let wy = ((step / gw) as f32 + 0.5) * TILE_SIZE as f32;
@@ -1408,6 +2087,39 @@ impl World {
             self.cycle += 1;
         }
 
+        // Crecimiento gradual de cultivos sembrados (Papas y Zanahorias)
+        let mut farm_stage_changed = false;
+        let sun_mult = if self.time_of_day > 0.15 && self.time_of_day < 0.80 { 1.15 } else { 0.65 };
+        for idx in 0..self.farm_plots.len() {
+            let fp = &mut self.farm_plots[idx];
+            if !fp.active || matches!(fp.stage, CropStage::Untilled | CropStage::Mature) {
+                continue;
+            }
+            let fert = match self.tiles[idx].variant {
+                0 | 1 => 1.0,
+                2 => 1.12,
+                _ => 0.82,
+            };
+            let rate = match fp.crop {
+                CropKind::Potato => 0.048,
+                CropKind::Carrot => 0.056,
+            };
+            fp.growth = (fp.growth + dt * rate * fert * sun_mult).min(1.0);
+            let next_stage = if fp.growth >= 1.0 {
+                CropStage::Mature
+            } else if fp.growth >= 0.45 {
+                CropStage::Growing
+            } else {
+                CropStage::Planted
+            };
+            if next_stage != fp.stage {
+                fp.stage = next_stage;
+                if next_stage == CropStage::Mature {
+                    farm_stage_changed = true;
+                }
+            }
+        }
+
         // Chispas ocasionales de la hoguera del refugio
         if self.tick_count % 14 == 0 {
             let mut rng = Rng::new(self.seed ^ self.tick_count);
@@ -1438,44 +2150,193 @@ impl World {
         let max_w_px = (self.grid_w as f32 - 1.5) * TILE_SIZE as f32;
         let max_h_px = (self.grid_h as f32 - 1.5) * TILE_SIZE as f32;
 
-        // Precalcular puntos de paso sin cruzar agua y recolecciones/objetos
-        let waypoints: Vec<(f32, f32)> = self
-            .colonists
-            .iter()
-            .map(|c| self.next_land_step(c.x, c.y, c.target_x, c.target_y))
-            .collect();
+        // Precalcular puntos de paso con caché temporal para evitar BFS cada frame en móvil
+        let col_count = self.colonists.len();
+        self.waypoints_scratch.clear();
+        self.waypoints_scratch.resize(col_count, (0.0, 0.0));
+        for ci in 0..col_count {
+            let (cx, cy, tx, ty, cached_x, cached_y, need_refresh) = {
+                let c = &mut self.colonists[ci];
+                c.wp_refresh_timer -= dt;
+                let needs_move = !matches!(c.intent, ColonistIntent::Idle | ColonistIntent::Rest)
+                    && ((c.target_x - c.x).powi(2) + (c.target_y - c.y).powi(2)) > 100.0;
+                if !needs_move {
+                    (c.x, c.y, c.target_x, c.target_y, c.target_x, c.target_y, false)
+                } else {
+                    let reached_wp = ((c.cached_wp_x - c.x).powi(2) + (c.cached_wp_y - c.y).powi(2)) < 256.0;
+                    let refresh = c.wp_refresh_timer <= 0.0 || reached_wp;
+                    (c.x, c.y, c.target_x, c.target_y, c.cached_wp_x, c.cached_wp_y, refresh)
+                }
+            };
+            if need_refresh {
+                let wp = self.next_land_step(cx, cy, tx, ty);
+                self.colonists[ci].cached_wp_x = wp.0;
+                self.colonists[ci].cached_wp_y = wp.1;
+                self.colonists[ci].wp_refresh_timer = 0.28;
+                self.waypoints_scratch[ci] = wp;
+            } else {
+                self.waypoints_scratch[ci] = (cached_x, cached_y);
+            }
+        }
 
         let mut drop_events: Vec<(FloorItemKind, f32, f32, i32, bool)> = Vec::new();
         let mut remove_item_ids: Vec<u32> = Vec::new();
-        let mut harvest_prop_ids: Vec<(u32, u8, f32, f32)> = Vec::new();
+        let mut release_item_ids: Vec<u32> = Vec::new();
+        let mut harvest_prop_ids: Vec<(u32, u8, f32, f32, bool)> = Vec::new();
         let mut levelup_fx: Vec<(f32, f32)> = Vec::new();
-        let mut changed_storage = false;
+        let mut sleep_zzz_fx: Vec<(f32, f32)> = Vec::new();
+        let mut build_fx: Vec<(f32, f32)> = Vec::new();
+        let mut changed_storage = farm_stage_changed;
 
-        // Consultar qué props siguen designados y activos antes del bucle mutable sobre colonos
-        let active_designated_props: Vec<(u32, bool, i32)> = self
+        // Consultar qué props siguen designados, activos y su subtipo (especie de árbol/arbusto)
+        let active_designated_props: Vec<(u32, bool, i32, u8)> = self
             .props
             .iter()
-            .map(|p| (p.id, p.designated, p.amount))
+            .map(|p| (p.id, p.designated, p.amount, p.subtype))
             .collect();
         let is_prop_ready = |pid: u32, require_designated: bool| -> bool {
             active_designated_props
                 .iter()
-                .find(|&&(id, _, _)| id == pid)
-                .map_or(false, |&(_, des, amt)| amt > 0 && (!require_designated || des))
+                .find(|&&(id, _, _, _)| id == pid)
+                .map_or(false, |&(_, des, amt, _)| amt > 0 && (!require_designated || des))
+        };
+        let prop_subtype_of = |pid: u32| -> u8 {
+            active_designated_props
+                .iter()
+                .find(|&&(id, _, _, _)| id == pid)
+                .map_or(0, |&(_, _, _, sub)| sub)
         };
 
-        for (ci, col) in self.colonists.iter_mut().enumerate() {
+        let mut available_wood_for_build = self.wood;
+        let gw_ref = self.grid_w;
+        let gh_ref = self.grid_h;
+        let walls_ref = &mut self.walls;
+        let farms_ref = &mut self.farm_plots;
+        let tiles_ref = &self.tiles;
+        let tick_now = self.tick_count;
+
+        let is_body_wall_blocked = |px: f32, py: f32, w_slice: &[WallCell]| -> bool {
+            for &(ox, oy) in &[(-9.0f32, -6.5f32), (9.0, -6.5), (-9.0, 5.5), (9.0, 5.5)] {
+                let gx = ((px + ox) / TILE_SIZE as f32).floor() as isize;
+                let gy = ((py + oy) / TILE_SIZE as f32).floor() as isize;
+                if gx < 0 || gy < 0 || (gx as usize) >= gw_ref || (gy as usize) >= gh_ref {
+                    return true;
+                }
+                if w_slice[gy as usize * gw_ref + gx as usize].state == WallState::WoodWall {
+                    return true;
+                }
+            }
+            false
+        };
+
+        // Si un colono quedó traslapado con un muro (p.ej. recién construido), lo expulsa al punto libre más cercano
+        let eject_outside_walls = |px: f32, py: f32, hx: f32, hy: f32, w_slice: &[WallCell]| -> Option<(f32, f32)> {
+            if !is_body_wall_blocked(px, py, w_slice) {
+                return None;
+            }
+            let mut best_land: Option<(f32, f32, f32)> = None;
+            let mut best_any: Option<(f32, f32, f32)> = None;
+            for r in [8.0f32, 16.0, 24.0, 34.0, 46.0, 60.0, 76.0, 96.0] {
+                for step in 0..16 {
+                    let ang = (step as f32 / 16.0) * std::f32::consts::TAU;
+                    let cx = (px + ang.cos() * r).clamp(64.0, max_w_px);
+                    let cy = (py + ang.sin() * r).clamp(64.0, max_h_px);
+                    if is_body_wall_blocked(cx, cy, w_slice) {
+                        continue;
+                    }
+                    let d_score = (cx - px).hypot(cy - py) + 0.12 * (cx - hx).hypot(cy - hy);
+                    let gx = (cx / TILE_SIZE as f32).floor() as usize;
+                    let gy = (cy / TILE_SIZE as f32).floor() as usize;
+                    let is_land = tiles_ref[gy * gw_ref + gx].kind != TileKind::Sea;
+                    if is_land {
+                        if best_land.map_or(true, |b| d_score < b.0) {
+                            best_land = Some((d_score, cx, cy));
+                        }
+                    } else if best_any.map_or(true, |b| d_score < b.0) {
+                        best_any = Some((d_score, cx, cy));
+                    }
+                }
+                if let Some((_, bx, by)) = best_land {
+                    return Some((bx, by));
+                }
+            }
+            best_any.map(|(_, bx, by)| (bx, by))
+        };
+
+        // Desplazamiento con deslizamiento lateral en esquinas para evitar atascos de 1px contra paredes
+        let move_with_wall_slide = |col: &mut Colonist, speed: f32, wx_t: f32, wy_t: f32, w_slice: &[WallCell]| {
+            let nx = (col.x + col.vx * dt).clamp(64.0, max_w_px);
+            let ny = (col.y + col.vy * dt).clamp(64.0, max_h_px);
+            let mut blocked_x = false;
+            let mut blocked_y = false;
+
+            if !is_body_wall_blocked(nx, col.y, w_slice) {
+                col.x = nx;
+            } else {
+                blocked_x = true;
+            }
+            if !is_body_wall_blocked(col.x, ny, w_slice) {
+                col.y = ny;
+            } else {
+                blocked_y = true;
+            }
+
+            if blocked_x && col.vy.abs() < speed * 0.45 {
+                let tile_cy = ((col.y / TILE_SIZE as f32).floor() + 0.5) * TILE_SIZE as f32;
+                let dir_y = if (wy_t - col.y).abs() > 2.0 {
+                    (wy_t - col.y).signum()
+                } else if (tile_cy - col.y).abs() > 1.0 {
+                    (tile_cy - col.y).signum()
+                } else {
+                    1.0
+                };
+                let sy = (col.y + dir_y * speed * 0.68 * dt).clamp(64.0, max_h_px);
+                if !is_body_wall_blocked(col.x, sy, w_slice) {
+                    col.y = sy;
+                }
+            }
+            if blocked_y && col.vx.abs() < speed * 0.45 {
+                let tile_cx = ((col.x / TILE_SIZE as f32).floor() + 0.5) * TILE_SIZE as f32;
+                let dir_x = if (wx_t - col.x).abs() > 2.0 {
+                    (wx_t - col.x).signum()
+                } else if (tile_cx - col.x).abs() > 1.0 {
+                    (tile_cx - col.x).signum()
+                } else {
+                    1.0
+                };
+                let sx = (col.x + dir_x * speed * 0.68 * dt).clamp(64.0, max_w_px);
+                if !is_body_wall_blocked(sx, col.y, w_slice) {
+                    col.x = sx;
+                }
+            }
+            if blocked_x || blocked_y {
+                col.wp_refresh_timer = 0.0;
+            }
+        };
+
+        for ci in 0..col_count {
+            let (wx_step, wy_step) = self.waypoints_scratch[ci];
+            let col = &mut self.colonists[ci];
+
+            // Expulsión automática preventiva si el colono quedó dentro de un muro sólido
+            if let Some((ex, ey)) = eject_outside_walls(col.x, col.y, col.home_x, col.home_y, walls_ref) {
+                col.x = ex;
+                col.y = ey;
+                col.wp_refresh_timer = 0.0;
+            }
+
             let gx = (col.x / TILE_SIZE as f32).floor() as i32;
             let gy = (col.y / TILE_SIZE as f32).floor() as i32;
             let cell_kind = if gx >= 0
                 && gy >= 0
-                && (gx as usize) < self.grid_w
-                && (gy as usize) < self.grid_h
+                && (gx as usize) < gw_ref
+                && (gy as usize) < gh_ref
             {
-                self.tiles[gy as usize * self.grid_w + gx as usize]
+                tiles_ref[gy as usize * gw_ref + gx as usize]
             } else {
                 TileCell {
                     kind: TileKind::Sea,
+                    biome: TileBiome::DeepSea,
                     variant: 0,
                     elevation: 0.0,
                     moisture: 0.0,
@@ -1484,9 +2345,57 @@ impl World {
             let in_sea = cell_kind.kind == TileKind::Sea;
             let on_mud = cell_kind.kind == TileKind::Earth && cell_kind.variant == 2;
 
+            // 0. Si el colono se queda sin energías, interrumpir su tarea y ponerse a dormir hasta recuperarse
+            if col.energy <= 0.01 && col.intent != ColonistIntent::Sleep {
+                if let Some(iid) = col.target_item_id.take() {
+                    release_item_ids.push(iid);
+                }
+                if let Some(widx) = col.target_wall_tile.take() {
+                    if let Some(wc) = walls_ref.get_mut(widx) {
+                        wc.reserved_by = None;
+                    }
+                }
+                if let Some(fidx) = col.target_farm_tile.take() {
+                    if let Some(fc) = farms_ref.get_mut(fidx) {
+                        fc.reserved_by = None;
+                    }
+                }
+                if let Some(carried) = col.carrying_item.take() {
+                    let amt = col.carry_amount.max(1);
+                    drop_events.push((carried, col.x, col.y, amt, false));
+                    col.carry_amount = 0;
+                    col.rebuild_sprite_cache();
+                    changed_storage = true;
+                }
+                col.target_prop_id = None;
+                col.work_progress = 0.0;
+                col.stuck_timer = 0.0;
+                col.idle_timer = 0.0;
+                col.intent = ColonistIntent::Sleep;
+                col.target_x = col.x;
+                col.target_y = col.y;
+                col.anim = ColonistAnim::Sleep;
+            }
+
+            // Validación estricta de herramienta vs labor (nunca picar con hacha ni talar con pico)
+            if !tool_compatible_with_intent(col.equipped_tool, col.intent) {
+                col.target_prop_id = None;
+                if let Some(fidx) = col.target_farm_tile.take() {
+                    if let Some(fc) = farms_ref.get_mut(fidx) {
+                        fc.reserved_by = None;
+                    }
+                }
+                col.work_progress = 0.0;
+                col.stuck_timer = 0.0;
+                col.intent = ColonistIntent::Idle;
+                col.anim = ColonistAnim::Idle;
+                continue;
+            }
+
             if col.intent == ColonistIntent::Idle || col.intent == ColonistIntent::Rest {
                 col.vx = 0.0;
                 col.vy = 0.0;
+                col.stuck_timer = 0.0;
                 col.anim = if in_sea {
                     ColonistAnim::Swim
                 } else {
@@ -1494,19 +2403,129 @@ impl World {
                 };
                 col.anim_time += dt * 3.0;
                 col.energy = (col.energy + dt * 0.09).min(1.0);
+                col.idle_timer += dt;
+                // Evitar quedarse quieto indefinidamente o lejos del punto inicial de aparición
+                if col.intent == ColonistIntent::Idle && col.idle_timer >= 0.75 {
+                    col.idle_timer = 0.0;
+                    let dx_h = col.home_x - col.x;
+                    let dy_h = col.home_y - col.y;
+                    let dist_home = (dx_h * dx_h + dy_h * dy_h).sqrt();
+                    if dist_home > COLONIST_HOME_LEASH_RADIUS {
+                        col.target_x = col.home_x;
+                        col.target_y = col.home_y;
+                    } else {
+                        let ang = ((tick_now as f32 * 0.37) + (col.id as f32 * 2.09)) % std::f32::consts::TAU;
+                        let r = 48.0 + ((col.id * 37 + tick_now as u32 * 13) % 105) as f32;
+                        col.target_x = (col.home_x + ang.cos() * r).clamp(64.0, max_w_px);
+                        col.target_y = (col.home_y + ang.sin() * r * 0.85).clamp(64.0, max_h_px);
+                    }
+                    col.last_dist_to_target = ((col.target_x - col.x).powi(2) + (col.target_y - col.y).powi(2)).sqrt();
+                    col.wp_refresh_timer = 0.0;
+                    col.intent = ColonistIntent::Wander;
+                }
                 continue;
             }
 
-            // Si la tala o minado perdió su designación o se agotó la mena/árbol, volver a reposo tranquilo
-            if matches!(col.intent, ColonistIntent::GatherWood | ColonistIntent::GatherStone) {
+            col.idle_timer = 0.0;
+
+            // Estado de sueño: camina a su lugar si tiene algo de energía, o se duerme de inmediato y recupera hasta 100%
+            if col.intent == ColonistIntent::Sleep {
+                let d2_sleep = (col.target_x - col.x).powi(2) + (col.target_y - col.y).powi(2);
+                if d2_sleep > 16.0 * 16.0 && col.energy > 0.03 {
+                    let dx = wx_step - col.x;
+                    let dy = wy_step - col.y;
+                    let d = (dx * dx + dy * dy).sqrt().max(0.001);
+                    let sp = if in_sea { 30.0 } else { 46.0 };
+                    col.vx = (dx / d) * sp;
+                    col.vy = (dy / d) * sp;
+                    move_with_wall_slide(col, sp, wx_step, wy_step, walls_ref);
+                    col.facing = vector_to_facing(col.vx, col.vy);
+                    col.anim = if in_sea { ColonistAnim::Swim } else { ColonistAnim::Walk };
+                    col.anim_time += dt * 5.2;
+                    col.energy = (col.energy - dt * 0.006).max(0.0);
+                } else {
+                    col.vx = 0.0;
+                    col.vy = 0.0;
+                    col.anim = ColonistAnim::Sleep;
+                    col.anim_time += dt * 2.0;
+                    col.energy = (col.energy + dt * 0.16).min(1.0);
+                    if (tick_now + col.id as u64 * 17) % 42 == 0 {
+                        sleep_zzz_fx.push((col.x - 10.0, col.y - 24.0));
+                    }
+                    if col.energy >= 0.99 {
+                        col.energy = 1.0;
+                        col.intent = ColonistIntent::Idle;
+                        col.anim = ColonistAnim::Idle;
+                    }
+                }
+                continue;
+            }
+
+            // Si la tala, minado o corte perdió su designación o se agotó, volver a reposo tranquilo
+            if matches!(
+                col.intent,
+                ColonistIntent::GatherWood | ColonistIntent::GatherStone | ColonistIntent::CutShrub
+            ) {
                 if let Some(pid) = col.target_prop_id {
                     if !is_prop_ready(pid, true) {
                         col.target_prop_id = None;
                         col.work_progress = 0.0;
+                        col.stuck_timer = 0.0;
                         col.intent = ColonistIntent::Idle;
                         col.anim = ColonistAnim::Idle;
                         continue;
                     }
+                }
+            }
+
+            // Validar plano de pared y cultivo si siguen activos
+            if col.intent == ColonistIntent::BuildWall {
+                let valid = col
+                    .target_wall_tile
+                    .and_then(|idx| walls_ref.get(idx))
+                    .map_or(false, |w| w.state == WallState::WoodBlueprint);
+                let carrying_wood = col.carrying_item.map_or(false, |k| k.is_wood());
+                let has_wood = carrying_wood || available_wood_for_build >= WOOD_WALL_COST;
+                if !valid || !has_wood {
+                    if let Some(widx) = col.target_wall_tile.take() {
+                        if let Some(wc) = walls_ref.get_mut(widx) {
+                            wc.reserved_by = None;
+                        }
+                    }
+                    col.work_progress = 0.0;
+                    col.stuck_timer = 0.0;
+                    col.intent = ColonistIntent::Idle;
+                    col.anim = ColonistAnim::Idle;
+                    continue;
+                }
+            }
+
+            if col.intent == ColonistIntent::TendFarm {
+                let valid = col
+                    .target_farm_tile
+                    .and_then(|idx| farms_ref.get(idx))
+                    .map_or(false, |f| f.active && matches!(f.stage, CropStage::Untilled | CropStage::Mature));
+                if !valid {
+                    if let Some(fidx) = col.target_farm_tile.take() {
+                        if let Some(fc) = farms_ref.get_mut(fidx) {
+                            fc.reserved_by = None;
+                        }
+                    }
+                    col.work_progress = 0.0;
+                    col.stuck_timer = 0.0;
+                    col.intent = ColonistIntent::Idle;
+                    col.anim = ColonistAnim::Idle;
+                    continue;
+                }
+            }
+
+            // Si pasea y se alejó demasiado de su zona de aparición, reorientar suavemente hacia casa
+            if col.intent == ColonistIntent::Wander {
+                let dist_home = (col.x - col.home_x).hypot(col.y - col.home_y);
+                let target_dist_home = (col.target_x - col.home_x).hypot(col.target_y - col.home_y);
+                if dist_home > COLONIST_HOME_LEASH_RADIUS || target_dist_home > COLONIST_HOME_LEASH_RADIUS {
+                    col.target_x = col.home_x;
+                    col.target_y = col.home_y;
                 }
             }
 
@@ -1516,7 +2535,7 @@ impl World {
 
             // 1. Dejando objeto llevado en las manos dentro de la zona de almacenamiento
             if col.intent == ColonistIntent::HaulToStorage && col.carrying_item.is_some() {
-                if dist_final < 16.0 {
+                if dist_final < 24.0 {
                     if let Some(kind) = col.carrying_item.take() {
                         let amt = col.carry_amount.max(1);
                         drop_events.push((kind, col.target_x, col.target_y, amt, true));
@@ -1527,13 +2546,35 @@ impl World {
                     }
                     col.carry_amount = 0;
                     col.target_item_id = None;
+                    col.stuck_timer = 0.0;
                     col.intent = ColonistIntent::Idle;
                     col.anim = ColonistAnim::Idle;
                     col.rebuild_sprite_cache();
                 } else {
-                    let (wx, wy) = waypoints[ci];
-                    let dx = wx - col.x;
-                    let dy = wy - col.y;
+                    if dist_final >= col.last_dist_to_target - 2.0 * dt {
+                        col.stuck_timer += dt;
+                    } else {
+                        col.stuck_timer = (col.stuck_timer - dt * 2.0).max(0.0);
+                    }
+                    col.last_dist_to_target = dist_final;
+                    if col.stuck_timer >= 1.5 {
+                        if let Some(kind) = col.carrying_item.take() {
+                            let amt = col.carry_amount.max(1);
+                            drop_events.push((kind, col.x, col.y, amt, false));
+                            changed_storage = true;
+                        }
+                        col.carry_amount = 0;
+                        col.target_item_id = None;
+                        col.stuck_timer = 0.0;
+                        col.wp_refresh_timer = 0.0;
+                        col.intent = ColonistIntent::Idle;
+                        col.anim = ColonistAnim::Idle;
+                        col.rebuild_sprite_cache();
+                        continue;
+                    }
+
+                    let dx = wx_step - col.x;
+                    let dy = wy_step - col.y;
                     let d = (dx * dx + dy * dy).sqrt().max(0.001);
                     let prof_bonus = 1.0 + col.profession_level(ProfessionKind::Hauler) as f32 * 0.05;
                     let speed = if in_sea {
@@ -1545,8 +2586,7 @@ impl World {
                     };
                     col.vx = (dx / d) * speed;
                     col.vy = (dy / d) * speed;
-                    col.x = (col.x + col.vx * dt).clamp(64.0, max_w_px);
-                    col.y = (col.y + col.vy * dt).clamp(64.0, max_h_px);
+                    move_with_wall_slide(col, speed, wx_step, wy_step, walls_ref);
                     col.facing = vector_to_facing(col.vx, col.vy);
                     col.anim = if in_sea {
                         ColonistAnim::Swim
@@ -1554,24 +2594,72 @@ impl World {
                         ColonistAnim::Carry
                     };
                     col.anim_time += dt * 7.5;
+                    col.energy = (col.energy - dt * 0.015).max(0.0);
                 }
                 continue;
             }
 
-            // 2. Acercarse al objetivo (herramienta del piso, objeto del piso, árbol/mena designada o paseo tranquilo)
+            // 2. Acercarse al objetivo con detección rápida de atasco y deslizamiento lateral
             let reach_dist = match col.intent {
-                ColonistIntent::EquipTool | ColonistIntent::PickupItem => 18.0,
-                ColonistIntent::GatherWood | ColonistIntent::GatherStone | ColonistIntent::GatherFood => 26.0,
+                ColonistIntent::EquipTool | ColonistIntent::PickupItem => 24.0,
+                ColonistIntent::GatherWood
+                | ColonistIntent::GatherStone
+                | ColonistIntent::GatherFood
+                | ColonistIntent::CutShrub => 28.0,
+                ColonistIntent::TendFarm => 28.0,
+                ColonistIntent::BuildWall => 56.0,
                 _ => 12.0,
             };
 
             if dist_final > reach_dist {
-                let (wx, wy) = waypoints[ci];
-                let dx = wx - col.x;
-                let dy = wy - col.y;
+                if dist_final >= col.last_dist_to_target - 2.0 * dt {
+                    col.stuck_timer += dt;
+                } else {
+                    col.stuck_timer = (col.stuck_timer - dt * 2.0).max(0.0);
+                }
+                col.last_dist_to_target = dist_final;
+                if col.stuck_timer >= 1.5 {
+                    if let Some(iid) = col.target_item_id.take() {
+                        release_item_ids.push(iid);
+                    }
+                    if let Some(widx) = col.target_wall_tile.take() {
+                        if let Some(wc) = walls_ref.get_mut(widx) {
+                            wc.reserved_by = None;
+                        }
+                    }
+                    if let Some(fidx) = col.target_farm_tile.take() {
+                        if let Some(fc) = farms_ref.get_mut(fidx) {
+                            fc.reserved_by = None;
+                        }
+                    }
+                    // Pequeño paso hacia el centro de la loseta actual para despegarse de bordes bloqueados
+                    let tile_cx = ((col.x / TILE_SIZE as f32).floor() + 0.5) * TILE_SIZE as f32;
+                    let tile_cy = ((col.y / TILE_SIZE as f32).floor() + 0.5) * TILE_SIZE as f32;
+                    let ndx = tile_cx - col.x;
+                    let ndy = tile_cy - col.y;
+                    let nd = (ndx * ndx + ndy * ndy).sqrt();
+                    if nd > 2.0 {
+                        let step_x = (col.x + (ndx / nd) * 6.0).clamp(64.0, max_w_px);
+                        let step_y = (col.y + (ndy / nd) * 6.0).clamp(64.0, max_h_px);
+                        if !is_body_wall_blocked(step_x, step_y, walls_ref) {
+                            col.x = step_x;
+                            col.y = step_y;
+                        }
+                    }
+                    col.target_prop_id = None;
+                    col.work_progress = 0.0;
+                    col.stuck_timer = 0.0;
+                    col.wp_refresh_timer = 0.0;
+                    col.intent = ColonistIntent::Idle;
+                    col.anim = ColonistAnim::Idle;
+                    continue;
+                }
+
+                let dx = wx_step - col.x;
+                let dy = wy_step - col.y;
                 let d = (dx * dx + dy * dy).sqrt().max(0.001);
                 let base_speed = if col.intent == ColonistIntent::Wander {
-                    38.0 // Paseo tranquilo por la colonia
+                    38.0 // Paseo tranquilo cerca de la colonia
                 } else {
                     66.0
                 };
@@ -1584,8 +2672,7 @@ impl World {
                 };
                 col.vx = (dx / d) * speed;
                 col.vy = (dy / d) * speed;
-                col.x = (col.x + col.vx * dt).clamp(64.0, max_w_px);
-                col.y = (col.y + col.vy * dt).clamp(64.0, max_h_px);
+                move_with_wall_slide(col, speed, wx_step, wy_step, walls_ref);
                 col.facing = vector_to_facing(col.vx, col.vy);
                 col.anim = if in_sea {
                     ColonistAnim::Swim
@@ -1595,11 +2682,12 @@ impl World {
                     ColonistAnim::Walk
                 };
                 col.anim_time += dt * if col.intent == ColonistIntent::Wander { 4.8 } else { 7.0 };
-                if col.intent != ColonistIntent::Wander {
-                    col.energy = (col.energy - dt * 0.012).max(0.1);
-                }
+                let drain = if col.intent == ColonistIntent::Wander { 0.004 } else { 0.014 };
+                col.energy = (col.energy - dt * drain).max(0.0);
                 continue;
             }
+
+            col.stuck_timer = 0.0;
 
             // 3. Acción al llegar al objetivo
             match col.intent {
@@ -1658,11 +2746,15 @@ impl World {
                     let total_mult = tool_mult * prof_mult;
                     col.anim_time += dt * 8.0 * total_mult;
                     col.work_progress += dt * total_mult;
+                    col.energy = (col.energy - dt * 0.028).max(0.0);
 
                     if col.work_progress >= 1.8 {
                         col.work_progress = 0.0;
                         let item_kind = match col.intent {
-                            ColonistIntent::GatherWood => FloorItemKind::Wood,
+                            ColonistIntent::GatherWood => {
+                                let sp_sub = col.target_prop_id.map_or(0, prop_subtype_of);
+                                FloorItemKind::wood_from_tree_species(sp_sub)
+                            }
                             ColonistIntent::GatherStone => FloorItemKind::Stone,
                             _ => FloorItemKind::Berries,
                         };
@@ -1676,10 +2768,148 @@ impl World {
                         }
 
                         if let Some(pid) = col.target_prop_id {
-                            harvest_prop_ids.push((pid, item_kind as u8, col.x, col.y));
+                            harvest_prop_ids.push((pid, item_kind as u8, col.x, col.y, false));
                         }
                         col.target_prop_id = None;
                         col.intent = ColonistIntent::Idle;
+                    }
+                }
+                ColonistIntent::CutShrub => {
+                    col.vx = 0.0;
+                    col.vy = 0.0;
+                    col.facing = vector_to_facing(dx_final, dy_final);
+                    col.anim = ColonistAnim::Work;
+
+                    let prof_level = col.profession_level(ProfessionKind::Lumberjack);
+                    let prof_mult = 1.0 + (prof_level as f32 * 0.08);
+                    let tool_mult = match col.equipped_tool {
+                        ToolKind::Axe => 1.5,
+                        ToolKind::Sword => 1.35,
+                        ToolKind::Hoe => 1.25,
+                        _ => 1.0,
+                    };
+                    let total_mult = tool_mult * prof_mult;
+                    col.anim_time += dt * 8.5 * total_mult;
+                    col.work_progress += dt * total_mult;
+                    col.energy = (col.energy - dt * 0.022).max(0.0);
+
+                    if col.work_progress >= 1.05 {
+                        col.work_progress = 0.0;
+                        col.carrying_item = Some(FloorItemKind::Sticks);
+                        col.carry_amount = 3;
+                        col.rebuild_sprite_cache();
+
+                        let xp_gain = if tool_mult > 1.0 { 22 } else { 16 };
+                        if col.add_profession_xp(ProfessionKind::Lumberjack, xp_gain) {
+                            levelup_fx.push((col.x, col.y));
+                        }
+
+                        if let Some(pid) = col.target_prop_id {
+                            harvest_prop_ids.push((pid, FloorItemKind::Sticks as u8, col.x, col.y, true));
+                        }
+                        col.target_prop_id = None;
+                        col.intent = ColonistIntent::Idle;
+                    }
+                }
+                ColonistIntent::BuildWall => {
+                    col.vx = 0.0;
+                    col.vy = 0.0;
+                    col.facing = vector_to_facing(dx_final, dy_final);
+                    col.anim = ColonistAnim::Work;
+
+                    let prof_level = col.profession_level(ProfessionKind::Builder);
+                    let mult = 1.0 + (prof_level as f32 * 0.10);
+                    col.anim_time += dt * 8.0 * mult;
+                    col.energy = (col.energy - dt * 0.026).max(0.0);
+
+                    if let Some(widx) = col.target_wall_tile {
+                        if let Some(wc) = walls_ref.get_mut(widx) {
+                            wc.progress += dt * mult;
+                            if wc.progress >= 1.35 {
+                                let carrying_wood = col.carrying_item.map_or(false, |k| k.is_wood());
+                                let consumed = if carrying_wood && col.carry_amount >= WOOD_WALL_COST {
+                                    col.carry_amount -= WOOD_WALL_COST;
+                                    if col.carry_amount <= 0 {
+                                        col.carrying_item = None;
+                                        col.carry_amount = 0;
+                                        col.rebuild_sprite_cache();
+                                    }
+                                    true
+                                } else if available_wood_for_build >= WOOD_WALL_COST {
+                                    available_wood_for_build -= WOOD_WALL_COST;
+                                    true
+                                } else {
+                                    false
+                                };
+
+                                if consumed {
+                                    wc.state = WallState::WoodWall;
+                                    wc.progress = 1.0;
+                                    wc.reserved_by = None;
+                                    build_fx.push((col.target_x, col.target_y));
+                                    if col.add_profession_xp(ProfessionKind::Builder, 30) {
+                                        levelup_fx.push((col.x, col.y));
+                                    }
+                                    changed_storage = true;
+                                } else {
+                                    wc.progress = 0.0;
+                                    wc.reserved_by = None;
+                                }
+                                col.target_wall_tile = None;
+                                col.intent = ColonistIntent::Idle;
+                                col.anim = ColonistAnim::Idle;
+                            }
+                        }
+                    } else {
+                        col.intent = ColonistIntent::Idle;
+                    }
+                }
+                ColonistIntent::TendFarm => {
+                    col.vx = 0.0;
+                    col.vy = 0.0;
+                    col.facing = vector_to_facing(dx_final, dy_final);
+                    col.anim = ColonistAnim::Work;
+
+                    let prof_level = col.profession_level(ProfessionKind::Farmer);
+                    let prof_mult = 1.0 + (prof_level as f32 * 0.09);
+                    let tool_mult = match col.equipped_tool {
+                        ToolKind::Hoe => 1.5,
+                        ToolKind::Shovel => 1.25,
+                        _ => 1.0,
+                    };
+                    let total_mult = prof_mult * tool_mult;
+                    col.anim_time += dt * 8.0 * total_mult;
+                    col.work_progress += dt * total_mult;
+                    col.energy = (col.energy - dt * 0.022).max(0.0);
+
+                    if col.work_progress >= 1.4 {
+                        col.work_progress = 0.0;
+                        if let Some(fidx) = col.target_farm_tile.take() {
+                            if let Some(fc) = farms_ref.get_mut(fidx) {
+                                fc.reserved_by = None;
+                                if fc.stage == CropStage::Untilled {
+                                    fc.stage = CropStage::Planted;
+                                    fc.growth = 0.04;
+                                    if col.add_profession_xp(ProfessionKind::Farmer, 18) {
+                                        levelup_fx.push((col.x, col.y));
+                                    }
+                                    changed_storage = true;
+                                } else if fc.stage == CropStage::Mature {
+                                    let harvest_item = fc.crop.to_floor_item();
+                                    fc.stage = CropStage::Untilled;
+                                    fc.growth = 0.0;
+                                    col.carrying_item = Some(harvest_item);
+                                    col.carry_amount = 3;
+                                    col.rebuild_sprite_cache();
+                                    if col.add_profession_xp(ProfessionKind::Farmer, 28) {
+                                        levelup_fx.push((col.x, col.y));
+                                    }
+                                    changed_storage = true;
+                                }
+                            }
+                        }
+                        col.intent = ColonistIntent::Idle;
+                        col.anim = ColonistAnim::Idle;
                     }
                 }
                 _ => {
@@ -1696,12 +2926,107 @@ impl World {
             }
         }
 
+        // Expulsión inmediata en el mismo tick para cualquier colono cercano a una pared recién terminada
+        if !build_fx.is_empty() {
+            let walls_ro = &self.walls;
+            let tiles_ro = &self.tiles;
+            let gw_ro = self.grid_w;
+            let gh_ro = self.grid_h;
+            let blocked_fn = |px: f32, py: f32| -> bool {
+                for &(ox, oy) in &[(-9.0f32, -6.5f32), (9.0, -6.5), (-9.0, 5.5), (9.0, 5.5)] {
+                    let gx = ((px + ox) / TILE_SIZE as f32).floor() as isize;
+                    let gy = ((py + oy) / TILE_SIZE as f32).floor() as isize;
+                    if gx < 0 || gy < 0 || (gx as usize) >= gw_ro || (gy as usize) >= gh_ro {
+                        return true;
+                    }
+                    if walls_ro[gy as usize * gw_ro + gx as usize].state == WallState::WoodWall {
+                        return true;
+                    }
+                }
+                false
+            };
+            for col in &mut self.colonists {
+                if blocked_fn(col.x, col.y) {
+                    let mut best: Option<(f32, f32, f32)> = None;
+                    for r in [8.0f32, 16.0, 24.0, 34.0, 46.0, 60.0, 76.0] {
+                        for step in 0..16 {
+                            let ang = (step as f32 / 16.0) * std::f32::consts::TAU;
+                            let cx = (col.x + ang.cos() * r).clamp(64.0, max_w_px);
+                            let cy = (col.y + ang.sin() * r).clamp(64.0, max_h_px);
+                            if blocked_fn(cx, cy) {
+                                continue;
+                            }
+                            let gx = (cx / TILE_SIZE as f32).floor() as usize;
+                            let gy = (cy / TILE_SIZE as f32).floor() as usize;
+                            if tiles_ro[gy * gw_ro + gx].kind == TileKind::Sea {
+                                continue;
+                            }
+                            let sc = (cx - col.x).hypot(cy - col.y) + 0.12 * (cx - col.home_x).hypot(cy - col.home_y);
+                            if best.map_or(true, |b| sc < b.0) {
+                                best = Some((sc, cx, cy));
+                            }
+                        }
+                        if let Some((_, bx, by)) = best {
+                            col.x = bx;
+                            col.y = by;
+                            col.wp_refresh_timer = 0.0;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Descontar del almacén la madera consumida en paredes construidas
+        let used_from_storage = (self.wood - available_wood_for_build).max(0);
+        if used_from_storage > 0 {
+            self.consume_stored_wood(used_from_storage);
+        }
+
+        // Liberar reservas de ítems si algún colono cayó dormido o se atascó antes de recogerlos
+        if !release_item_ids.is_empty() {
+            for it in &mut self.floor_items {
+                if release_item_ids.contains(&it.id) {
+                    it.reserved_by = None;
+                }
+            }
+        }
+
         // Aplicar bajas de ítems recogidos del piso y creación de ítems depositados
         if !remove_item_ids.is_empty() {
             self.floor_items.retain(|it| !remove_item_ids.contains(&it.id));
         }
         for (kind, ix, iy, amt, stored) in drop_events {
             self.spawn_floor_item(kind, ix, iy, amt, stored);
+        }
+
+        // Partículas de construcción de pared
+        for (bx, by) in build_fx {
+            for i in 0..8 {
+                let ang = (i as f32 / 8.0) * std::f32::consts::TAU;
+                self.spawn_particle(
+                    bx,
+                    by - 12.0,
+                    ang.cos() * 26.0,
+                    ang.sin() * 18.0 - 16.0,
+                    rgba(196, 144, 88, 255),
+                    3,
+                    0.6,
+                );
+            }
+        }
+
+        // Partículas sutiles "Z" de sueño
+        for (zx, zy) in sleep_zzz_fx {
+            self.spawn_particle(
+                zx,
+                zy,
+                4.0,
+                -18.0,
+                rgba(164, 210, 242, 230),
+                2,
+                0.95,
+            );
         }
 
         // Partículas de subida de nivel de profesión
@@ -1720,12 +3045,13 @@ impl World {
             }
         }
 
-        // Partículas de cosecha y desgaste real de árboles/menas designadas
+        // Partículas de cosecha y desgaste real de árboles, menas o arbustos cortados
         let mut props_depleted = false;
-        for (pid, kind, px, py) in harvest_prop_ids {
+        for (pid, kind, px, py, full_clear) in harvest_prop_ids {
             let col_p = match kind {
-                0 => rgba(152, 108, 68, 255),
+                0 | 11 | 12 | 13 => rgba(152, 108, 68, 255),
                 1 => rgba(164, 174, 178, 255),
+                10 => rgba(108, 152, 74, 255),
                 _ => rgba(224, 74, 78, 255),
             };
             for i in 0..7 {
@@ -1741,10 +3067,16 @@ impl World {
                 );
             }
             if let Some(prop) = self.props.iter_mut().find(|p| p.id == pid) {
-                prop.amount -= 1;
-                if prop.amount <= 0 {
+                if full_clear {
+                    prop.amount = 0;
                     prop.designated = false;
                     props_depleted = true;
+                } else {
+                    prop.amount -= 1;
+                    if prop.amount <= 0 {
+                        prop.designated = false;
+                        props_depleted = true;
+                    }
                 }
             }
         }
@@ -1782,7 +3114,7 @@ impl World {
 
         let refuge_frame = ((self.sim_time * 5.0) as usize) % 2;
 
-        // 1. Renderizar losetas de 64x64 (Mar calmo, 4 tipos de Tierra, Piedra) + Zonas de almacenamiento
+        // 1. Renderizar losetas 64x64 + Zonas de almacenamiento + Zonas de cultivo
         for ty in min_ty..=max_ty {
             for tx in min_tx..=max_tx {
                 let utx = tx as usize;
@@ -1845,7 +3177,7 @@ impl World {
                     }
                 }
 
-                // Zona de Almacenamiento estilo RimWorld (borde ámbar discontinuo + tinte suave en el suelo)
+                // Zona de Almacenamiento estilo RimWorld
                 if self.storage_zones[idx] {
                     fill_world_rect(&mut self.framebuffer, w, h, wx + 2.0, wy + 2.0, 60.0, 60.0, rgba(218, 168, 72, 46), view_l, view_t, zoom);
                     let border_col = rgba(236, 188, 86, 205);
@@ -1866,37 +3198,93 @@ impl World {
                         fill_world_rect(&mut self.framebuffer, w, h, wx + 59.5, wy + 2.0, 2.5, 60.0, border_col, view_l, view_t, zoom);
                     }
                 }
+
+                // Zona de Cultivo (Tierra labrada + Papas / Zanahorias + borde verde)
+                let fp = self.farm_plots[idx];
+                if fp.active {
+                    blit_sprite(&mut self.framebuffer, w, h, &self.atlas.tilled_soil, wx, wy, view_l, view_t, zoom);
+                    if fp.stage != CropStage::Untilled {
+                        let st_idx = match fp.stage {
+                            CropStage::Planted => 0,
+                            CropStage::Growing => 1,
+                            _ => 2,
+                        };
+                        let crop_sp = match fp.crop {
+                            CropKind::Potato => &self.atlas.crop_potato[st_idx],
+                            CropKind::Carrot => &self.atlas.crop_carrot[st_idx],
+                        };
+                        blit_sprite(&mut self.framebuffer, w, h, crop_sp, wx, wy, view_l, view_t, zoom);
+                    }
+                    let border_col = if self.selected_farm_tile == Some(idx) {
+                        rgba(242, 214, 102, 235)
+                    } else if fp.crop == CropKind::Potato {
+                        rgba(146, 198, 92, 180)
+                    } else {
+                        rgba(232, 146, 68, 190)
+                    };
+                    let fn_n = uty > 0 && self.farm_plots[(uty - 1) * self.grid_w + utx].active;
+                    let fn_s = (uty + 1) < self.grid_h && self.farm_plots[(uty + 1) * self.grid_w + utx].active;
+                    let fn_w = utx > 0 && self.farm_plots[uty * self.grid_w + (utx - 1)].active;
+                    let fn_e = (utx + 1) < self.grid_w && self.farm_plots[uty * self.grid_w + (utx + 1)].active;
+                    if !fn_n {
+                        fill_world_rect(&mut self.framebuffer, w, h, wx + 2.0, wy + 2.0, 60.0, 2.0, border_col, view_l, view_t, zoom);
+                    }
+                    if !fn_s {
+                        fill_world_rect(&mut self.framebuffer, w, h, wx + 2.0, wy + 60.0, 60.0, 2.0, border_col, view_l, view_t, zoom);
+                    }
+                    if !fn_w {
+                        fill_world_rect(&mut self.framebuffer, w, h, wx + 2.0, wy + 2.0, 2.0, 60.0, border_col, view_l, view_t, zoom);
+                    }
+                    if !fn_e {
+                        fill_world_rect(&mut self.framebuffer, w, h, wx + 60.0, wy + 2.0, 2.0, 60.0, border_col, view_l, view_t, zoom);
+                    }
+                }
             }
         }
 
-        // 2. Ordenación por Y (Depth Sort Vista Centinela: props, objetos en el piso y colonos humanos)
-        enum DrawItem {
-            Prop(usize),
-            FloorItem(usize),
-            Colonist(usize),
-        }
-        let mut draw_list: Vec<(f32, DrawItem)> = Vec::with_capacity(192);
+        // 2. Ordenación por Y usando búfer reutilizable (kind: 0=Prop, 1=FloorItem, 2=Colonist, 3=Wall)
+        self.draw_list_scratch.clear();
         for (idx, prop) in self.props.iter().enumerate() {
             if prop.x >= view_l - 80.0 && prop.x <= view_r + 80.0 && prop.y >= view_t - 80.0 && prop.y <= view_b + 80.0 {
-                draw_list.push((prop.y, DrawItem::Prop(idx)));
+                self.draw_list_scratch.push((prop.y, 0, idx));
             }
         }
         for (idx, item) in self.floor_items.iter().enumerate() {
             if item.x >= view_l - 64.0 && item.x <= view_r + 64.0 && item.y >= view_t - 64.0 && item.y <= view_b + 64.0 {
-                draw_list.push((item.y, DrawItem::FloorItem(idx)));
+                self.draw_list_scratch.push((item.y, 1, idx));
             }
         }
         for (idx, col) in self.colonists.iter().enumerate() {
             if col.x >= view_l - 64.0 && col.x <= view_r + 64.0 && col.y >= view_t - 64.0 && col.y <= view_b + 64.0 {
-                draw_list.push((col.y, DrawItem::Colonist(idx)));
+                self.draw_list_scratch.push((col.y, 2, idx));
             }
         }
-        draw_list.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        for ty in min_ty..=max_ty {
+            for tx in min_tx..=max_tx {
+                let widx = (ty as usize) * self.grid_w + (tx as usize);
+                match self.walls[widx].state {
+                    WallState::WoodBlueprint => {
+                        // Planos siempre al nivel del suelo por debajo de los colonos
+                        let wy_sort = (ty as f32 + 0.04) * TILE_SIZE as f32;
+                        self.draw_list_scratch.push((wy_sort, 3, widx));
+                    }
+                    WallState::WoodWall => {
+                        // Alineado con la base frontal 2.5D del muro (y=56/64) para evitar cortes de cabeza
+                        let wy_sort = (ty as f32 + 0.88) * TILE_SIZE as f32;
+                        self.draw_list_scratch.push((wy_sort, 3, widx));
+                    }
+                    WallState::None => {}
+                }
+            }
+        }
+        self.draw_list_scratch.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
 
         // 3. Dibujar todos los sprites en orden de profundidad
-        for (_, item) in draw_list {
-            match item {
-                DrawItem::Prop(idx) => {
+        let draw_len = self.draw_list_scratch.len();
+        for di in 0..draw_len {
+            let (_, kind, idx) = self.draw_list_scratch[di];
+            match kind {
+                0 => {
                     let prop = &self.props[idx];
                     let sway = if prop.kind == PropKind::Tree || prop.kind == PropKind::Shrub {
                         ((self.sim_time * 1.8 + prop.sway_phase).sin() * 1.3).round()
@@ -1914,16 +3302,14 @@ impl World {
                     let oy = prop.y - (sp.h as f32 * 0.84);
                     blit_sprite(&mut self.framebuffer, w, h, sp, ox, oy, view_l, view_t, zoom);
 
-                    // Marcador visual estilo RimWorld cuando el jugador designa talar o minar
                     if prop.designated {
-                        let mark_col = if prop.kind == PropKind::Tree {
-                            rgba(242, 162, 64, 240)
-                        } else {
-                            rgba(112, 212, 238, 240)
+                        let mark_col = match prop.kind {
+                            PropKind::Tree => rgba(242, 162, 64, 240),
+                            PropKind::Shrub => rgba(154, 214, 92, 240),
+                            _ => rgba(112, 212, 238, 240),
                         };
                         let bx = prop.x - 16.0;
                         let by = prop.y - 30.0;
-                        // Esquinas de designación + indicador superior
                         fill_world_rect(&mut self.framebuffer, w, h, bx, by, 7.0, 2.0, mark_col, view_l, view_t, zoom);
                         fill_world_rect(&mut self.framebuffer, w, h, bx, by, 2.0, 7.0, mark_col, view_l, view_t, zoom);
                         fill_world_rect(&mut self.framebuffer, w, h, bx + 25.0, by, 7.0, 2.0, mark_col, view_l, view_t, zoom);
@@ -1939,10 +3325,14 @@ impl World {
                         draw_selection_ring(&mut self.framebuffer, w, h, prop.x, prop.y, 18.0, rgba(242, 198, 92, 240), view_l, view_t, zoom);
                     }
                 }
-                DrawItem::FloorItem(idx) => {
+                1 => {
                     let item = &self.floor_items[idx];
                     let sp = match item.kind {
-                        FloorItemKind::Wood => &self.atlas.resources[0],
+                        FloorItemKind::Wood => &self.atlas.wood_items[0],
+                        FloorItemKind::WoodPine => &self.atlas.wood_items[1],
+                        FloorItemKind::WoodWillow => &self.atlas.wood_items[2],
+                        FloorItemKind::WoodPalm => &self.atlas.wood_items[3],
+                        FloorItemKind::Sticks => &self.atlas.stick_item,
                         FloorItemKind::Stone => &self.atlas.resources[1],
                         FloorItemKind::Berries => &self.atlas.resources[2],
                         FloorItemKind::Shovel => &self.atlas.tools[0],
@@ -1950,6 +3340,8 @@ impl World {
                         FloorItemKind::Sword => &self.atlas.tools[2],
                         FloorItemKind::Axe => &self.atlas.tools[3],
                         FloorItemKind::Hoe => &self.atlas.tools[4],
+                        FloorItemKind::Potato => &self.atlas.crop_items[0],
+                        FloorItemKind::Carrot => &self.atlas.crop_items[1],
                     };
                     let ox = item.x - 24.0;
                     let oy = item.y - 36.0;
@@ -1958,19 +3350,42 @@ impl World {
                         draw_selection_ring(&mut self.framebuffer, w, h, item.x, item.y, 13.0, rgba(235, 192, 88, 240), view_l, view_t, zoom);
                     }
                 }
-                DrawItem::Colonist(idx) => {
-                    let col = &self.colonists[idx];
-                    if self.selected_colonist_id == Some(col.id) {
-                        draw_selection_ring(&mut self.framebuffer, w, h, col.x, col.y + 2.0, 14.0, rgba(132, 224, 152, 245), view_l, view_t, zoom);
+                2 => {
+                    let (cx, cy, cid, canim, wprog) = {
+                        let col = &self.colonists[idx];
+                        (col.x, col.y, col.id, col.anim, col.work_progress)
+                    };
+                    if self.selected_colonist_id == Some(cid) {
+                        draw_selection_ring(&mut self.framebuffer, w, h, cx, cy + 2.0, 14.0, rgba(132, 224, 152, 245), view_l, view_t, zoom);
                     }
-                    let sp = col.current_sprite();
-                    let ox = col.x - 24.0;
-                    let oy = col.y - 40.0;
+                    let ox = cx - 24.0;
+                    let oy = cy - 40.0;
+                    let sp = self.colonists[idx].get_or_build_sprite();
                     blit_sprite(&mut self.framebuffer, w, h, sp, ox, oy, view_l, view_t, zoom);
-                    if col.anim == ColonistAnim::Work && col.work_progress > 0.02 {
-                        let pct = (col.work_progress / 1.8).clamp(0.0, 1.0);
-                        fill_world_rect(&mut self.framebuffer, w, h, col.x - 9.0, col.y - 43.0, 18.0, 3.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
-                        fill_world_rect(&mut self.framebuffer, w, h, col.x - 8.0, col.y - 42.0, 16.0 * pct, 1.5, rgba(229, 184, 105, 255), view_l, view_t, zoom);
+                    if canim == ColonistAnim::Work && wprog > 0.02 {
+                        let pct = (wprog / 1.8).clamp(0.0, 1.0);
+                        fill_world_rect(&mut self.framebuffer, w, h, cx - 9.0, cy - 43.0, 18.0, 3.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
+                        fill_world_rect(&mut self.framebuffer, w, h, cx - 8.0, cy - 42.0, 16.0 * pct, 1.5, rgba(229, 184, 105, 255), view_l, view_t, zoom);
+                    }
+                }
+                _ => {
+                    let wc = self.walls[idx];
+                    let gx_u = idx % self.grid_w;
+                    let gy_u = idx / self.grid_w;
+                    let wx = gx_u as f32 * TILE_SIZE as f32;
+                    let wy = gy_u as f32 * TILE_SIZE as f32;
+                    let sp = if wc.state == WallState::WoodWall {
+                        let mask = self.wall_connection_mask(gx_u, gy_u, false);
+                        &self.atlas.wall_wood[(mask as usize) % 16]
+                    } else {
+                        let mask = self.wall_connection_mask(gx_u, gy_u, true);
+                        &self.atlas.wall_blueprint[(mask as usize) % 16]
+                    };
+                    blit_sprite(&mut self.framebuffer, w, h, sp, wx, wy, view_l, view_t, zoom);
+                    if wc.state == WallState::WoodBlueprint && wc.progress > 0.02 {
+                        let pct = (wc.progress / 1.35).clamp(0.0, 1.0);
+                        fill_world_rect(&mut self.framebuffer, w, h, wx + 14.0, wy + 8.0, 36.0, 4.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
+                        fill_world_rect(&mut self.framebuffer, w, h, wx + 15.0, wy + 9.0, 34.0 * pct, 2.0, rgba(229, 184, 105, 255), view_l, view_t, zoom);
                     }
                 }
             }
@@ -1984,15 +3399,19 @@ impl World {
             fill_world_rect(&mut self.framebuffer, w, h, p.x, p.y, p.size as f32, p.size as f32, p.color, view_l, view_t, zoom);
         }
 
-        // 5. Luz atmosférica sutil de atardecer / alba
+        // 5. Luz atmosférica sutil de atardecer / alba en aritmética entera fija (sin floats por píxel)
         let dusk = ((self.time_of_day - 0.5).abs() * 2.0).clamp(0.0, 1.0);
         if dusk > 0.55 {
             let tint = ((dusk - 0.55) * 0.45).clamp(0.0, 0.22);
             let inv = 1.0 - tint;
+            let mr = ((inv + tint * 0.65) * 256.0) as u32;
+            let mg = ((inv + tint * 0.72) * 256.0) as u32;
+            let mb = ((inv + tint * 1.10) * 256.0) as u32;
             for px in self.framebuffer.chunks_exact_mut(4) {
-                px[0] = (px[0] as f32 * (inv + tint * 0.65)) as u8;
-                px[1] = (px[1] as f32 * (inv + tint * 0.72)) as u8;
-                px[2] = (px[2] as f32 * (inv + tint * 1.10)).min(255.0) as u8;
+                px[0] = ((px[0] as u32 * mr) >> 8) as u8;
+                px[1] = ((px[1] as u32 * mg) >> 8) as u8;
+                let b = (px[2] as u32 * mb) >> 8;
+                px[2] = if b > 255 { 255 } else { b as u8 };
             }
         }
     }
@@ -2008,6 +3427,7 @@ fn vector_to_facing(vx: f32, vy: f32) -> u8 {
     }
 }
 
+/// Blit optimizado en punto fijo 16.16 (sin divisiones ni floor() dentro del bucle interno de píxeles)
 fn blit_sprite(
     fb: &mut [u8],
     fb_w: usize,
@@ -2033,20 +3453,26 @@ fn blit_sprite(
     let cx1 = sx1.min(fb_w as i32);
     let cy1 = sy1.min(fb_h as i32);
     let inv_zoom = 1.0 / zoom;
+    let step_fp = (inv_zoom * 65536.0) as i32;
+    let start_src_x_fp = (((cx0 as f32 + 0.5) * inv_zoom + view_l - wx) * 65536.0) as i32;
+    let mut src_y_fp = (((cy0 as f32 + 0.5) * inv_zoom + view_t - wy) * 65536.0) as i32;
+    let sp_w_i = sp.w as i32;
+    let sp_h_i = sp.h as i32;
 
     for py in cy0..cy1 {
-        let world_y = (py as f32 + 0.5) * inv_zoom + view_t;
-        let src_y = (world_y - wy).floor() as i32;
-        if src_y < 0 || src_y >= sp.h as i32 {
+        let src_y = src_y_fp >> 16;
+        src_y_fp += step_fp;
+        if src_y < 0 || src_y >= sp_h_i {
             continue;
         }
         let dst_row = (py as usize) * fb_w;
         let src_row = (src_y as usize) * sp.w;
+        let mut src_x_fp = start_src_x_fp;
 
         for px in cx0..cx1 {
-            let world_x = (px as f32 + 0.5) * inv_zoom + view_l;
-            let src_x = (world_x - wx).floor() as i32;
-            if src_x < 0 || src_x >= sp.w as i32 {
+            let src_x = src_x_fp >> 16;
+            src_x_fp += step_fp;
+            if src_x < 0 || src_x >= sp_w_i {
                 continue;
             }
             let sidx = (src_row + src_x as usize) * 4;
@@ -2235,4 +3661,271 @@ mod tests {
         assert_eq!(a.floor_items.len(), b.floor_items.len());
         assert_eq!(a.tiles[100].kind as u8, b.tiles[100].kind as u8);
     }
+
+    #[test]
+    fn tool_compatibility_blocks_mining_with_axe_and_chopping_with_pickaxe() {
+        assert!(!tool_compatible_with_intent(ToolKind::Axe, ColonistIntent::GatherStone));
+        assert!(!tool_compatible_with_intent(ToolKind::Pickaxe, ColonistIntent::GatherWood));
+        assert!(tool_compatible_with_intent(ToolKind::Axe, ColonistIntent::GatherWood));
+        assert!(tool_compatible_with_intent(ToolKind::Pickaxe, ColonistIntent::GatherStone));
+        assert!(tool_compatible_with_intent(ToolKind::Hoe, ColonistIntent::TendFarm));
+        assert!(!tool_compatible_with_intent(ToolKind::Axe, ColonistIntent::TendFarm));
+
+        let mut w = World::new(515, 320, 180);
+        w.colonists[0].equipped_tool = ToolKind::Axe;
+        w.colonists[0].intent = ColonistIntent::GatherStone;
+        w.step_simulation(0.02);
+        assert_eq!(w.colonists[0].intent, ColonistIntent::Idle);
+
+        w.colonists[0].equipped_tool = ToolKind::Pickaxe;
+        w.colonists[0].intent = ColonistIntent::GatherWood;
+        w.step_simulation(0.02);
+        assert_eq!(w.colonists[0].intent, ColonistIntent::Idle);
+    }
+
+    #[test]
+    fn exhausted_colonist_sleeps_and_recovers_energy() {
+        let mut w = World::new(616, 320, 180);
+        w.colonists[0].energy = 0.005;
+        w.colonists[0].intent = ColonistIntent::GatherWood;
+        w.step_simulation(0.02);
+        assert_eq!(w.colonists[0].intent, ColonistIntent::Sleep);
+        assert_eq!(w.colonists[0].anim, ColonistAnim::Sleep);
+
+        for _ in 0..220 {
+            w.step_simulation(0.05);
+        }
+        assert!(w.colonists[0].energy >= 0.99);
+        assert!(matches!(
+            w.colonists[0].intent,
+            ColonistIntent::Idle | ColonistIntent::Wander
+        ));
+    }
+
+    #[test]
+    fn wood_wall_blueprint_builds_with_stored_wood_and_blocks_tile() {
+        let mut w = World::new(717, 320, 180);
+        let rx = (w.refuge_x / TILE_SIZE as f32).floor() as usize;
+        let ry = (w.refuge_y / TILE_SIZE as f32).floor() as usize;
+        assert!(w.set_storage_zone_tile(rx + 1, ry, true));
+        w.spawn_floor_item(
+            FloorItemKind::Wood,
+            (rx + 1) as f32 * TILE_SIZE as f32 + 32.0,
+            ry as f32 * TILE_SIZE as f32 + 32.0,
+            6,
+            true,
+        );
+        w.recount_storage_totals();
+        assert_eq!(w.wood, 6);
+
+        let wx = rx + 2;
+        let wy = ry;
+        assert!(w.set_wall_blueprint_tile(wx, wy));
+        assert_eq!(w.wall_blueprints_count, 1);
+
+        let widx = wy * w.grid_w + wx;
+        w.colonists[0].intent = ColonistIntent::BuildWall;
+        w.colonists[0].target_wall_tile = Some(widx);
+        w.colonists[0].target_x = (wx as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[0].target_y = (wy as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[0].x = w.colonists[0].target_x - 24.0;
+        w.colonists[0].y = w.colonists[0].target_y;
+
+        for _ in 0..60 {
+            w.step_simulation(0.04);
+        }
+        assert_eq!(w.walls[widx].state, WallState::WoodWall);
+        assert_eq!(w.built_walls_count, 1);
+        assert_eq!(w.wood, 6 - WOOD_WALL_COST);
+        assert!(w.is_tile_blocked(wx, wy));
+    }
+
+    #[test]
+    fn farm_zone_supports_potato_and_carrot_growth_and_harvest() {
+        let mut w = World::new(818, 320, 180);
+        let rx = (w.refuge_x / TILE_SIZE as f32).floor() as usize;
+        let ry = (w.refuge_y / TILE_SIZE as f32).floor() as usize;
+        assert!(w.set_farm_zone_tile(rx - 1, ry, CropKind::Potato));
+        assert!(w.set_farm_zone_tile(rx - 2, ry, CropKind::Potato));
+        let idx1 = ry * w.grid_w + (rx - 1);
+        assert_eq!(w.count_connected_farm_cells(idx1), 2);
+
+        assert!(w.set_farm_zone_crop(idx1, CropKind::Carrot, true));
+        assert_eq!(w.farm_plots[idx1].crop, CropKind::Carrot);
+        assert_eq!(w.farm_plots[ry * w.grid_w + (rx - 2)].crop, CropKind::Carrot);
+
+        // Simular siembra y maduración hasta cosecha
+        w.farm_plots[idx1].stage = CropStage::Mature;
+        w.farm_plots[idx1].growth = 1.0;
+        w.colonists[0].intent = ColonistIntent::TendFarm;
+        w.colonists[0].target_farm_tile = Some(idx1);
+        w.colonists[0].target_x = ((rx - 1) as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[0].target_y = (ry as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[0].x = w.colonists[0].target_x;
+        w.colonists[0].y = w.colonists[0].target_y;
+
+        for _ in 0..50 {
+            w.step_simulation(0.05);
+        }
+        assert_eq!(w.colonists[0].carrying_item, Some(FloorItemKind::Carrot));
+        assert_eq!(w.colonists[0].carry_amount, 3);
+    }
+
+    #[test]
+    fn wall_connection_mask_joins_adjacent_trunk_walls_without_seam() {
+        let mut w = World::new(919, 320, 180);
+        let rx = (w.refuge_x / TILE_SIZE as f32).floor() as usize;
+        let ry = (w.refuge_y / TILE_SIZE as f32).floor() as usize;
+        let coords = [(rx + 1, ry), (rx + 2, ry), (rx + 2, ry + 1)];
+        for &(gx, gy) in &coords {
+            let idx = gy * w.grid_w + gx;
+            w.tiles[idx].kind = TileKind::Earth;
+            w.walls[idx].state = WallState::WoodWall;
+        }
+        // Esquina en L: (rx+1, ry) conecta al Este (2), (rx+2, ry) conecta Oeste+Sur (12), (rx+2, ry+1) conecta al Norte (1)
+        assert_eq!(w.wall_connection_mask(rx + 1, ry, false), 2);
+        assert_eq!(w.wall_connection_mask(rx + 2, ry, false), 4 | 8);
+        assert_eq!(w.wall_connection_mask(rx + 2, ry + 1, false), 1);
+    }
+
+    #[test]
+    fn spatial_biomes_generate_multiple_regions_and_wood_species() {
+        let w = World::new_with_config(2026, 2, "Biomas".into(), 320, 180);
+        let mut tile_biomes = std::collections::HashSet::new();
+        for t in &w.tiles {
+            if t.kind == TileKind::Earth {
+                tile_biomes.insert(t.biome as u8);
+            }
+        }
+        assert!(tile_biomes.len() >= 2);
+        let mut tree_species = std::collections::HashSet::new();
+        for p in &w.props {
+            if p.kind == PropKind::Tree {
+                tree_species.insert(p.subtype);
+            }
+        }
+        assert!(tree_species.len() >= 2);
+        assert_eq!(FloorItemKind::wood_from_tree_species(0), FloorItemKind::Wood);
+        assert_eq!(FloorItemKind::wood_from_tree_species(1), FloorItemKind::WoodPine);
+        assert_eq!(FloorItemKind::wood_from_tree_species(2), FloorItemKind::WoodWillow);
+        assert_eq!(FloorItemKind::wood_from_tree_species(3), FloorItemKind::WoodPalm);
+    }
+
+    #[test]
+    fn cut_shrub_drops_sticks_and_removes_bush() {
+        let mut w = World::new(313, 320, 180);
+        let shrub = w.props.iter().find(|p| p.kind == PropKind::Shrub).unwrap().clone();
+        assert!(w.designate_at_world(shrub.x, shrub.y - 10.0, 3));
+        assert!(w.designated_shrubs_count >= 1);
+
+        w.colonists[0].equipped_tool = ToolKind::Axe;
+        w.colonists[0].intent = ColonistIntent::CutShrub;
+        w.colonists[0].target_prop_id = Some(shrub.id);
+        w.colonists[0].target_x = shrub.x;
+        w.colonists[0].target_y = shrub.y;
+        w.colonists[0].x = shrub.x;
+        w.colonists[0].y = shrub.y;
+
+        for _ in 0..40 {
+            w.step_simulation(0.05);
+        }
+        assert_eq!(w.colonists[0].carrying_item, Some(FloorItemKind::Sticks));
+        assert_eq!(w.colonists[0].carry_amount, 3);
+        assert!(!w.props.iter().any(|p| p.id == shrub.id));
+    }
+
+    #[test]
+    fn colonists_stay_tethered_near_spawn_and_recover_from_stuck() {
+        let mut w = World::new(414, 320, 180);
+        // Si un colono está lejos de su punto inicial, al quedar ocioso o pasear vuelve cerca de su spawn
+        w.colonists[0].x = w.colonists[0].home_x + 420.0;
+        w.colonists[0].y = w.colonists[0].home_y;
+        w.colonists[0].intent = ColonistIntent::Idle;
+        w.colonists[0].idle_timer = 0.8;
+        w.step_simulation(0.05);
+        assert_eq!(w.colonists[0].intent, ColonistIntent::Wander);
+        let target_dist = (w.colonists[0].target_x - w.colonists[0].home_x).hypot(w.colonists[0].target_y - w.colonists[0].home_y);
+        assert!(target_dist <= COLONIST_HOME_LEASH_RADIUS);
+
+        // Si un colono queda bloqueado sin avanzar, stuck_timer libera su reserva y evita congelamiento
+        let item_id = w.spawn_floor_item(FloorItemKind::Sticks, w.refuge_x + 180.0, w.refuge_y, 2, false);
+        w.floor_items.last_mut().unwrap().reserved_by = Some(w.colonists[1].id);
+        w.colonists[1].intent = ColonistIntent::PickupItem;
+        w.colonists[1].target_item_id = Some(item_id);
+        w.colonists[1].target_x = w.colonists[1].x + 200.0;
+        w.colonists[1].target_y = w.colonists[1].y;
+        w.colonists[1].last_dist_to_target = 200.0;
+        w.colonists[1].stuck_timer = 2.25;
+        w.step_simulation(0.05);
+        assert_eq!(w.colonists[1].intent, ColonistIntent::Idle);
+        assert_eq!(w.floor_items.iter().find(|i| i.id == item_id).unwrap().reserved_by, None);
+    }
+
+    #[test]
+    fn newly_built_wall_ejects_overlapping_colonist_and_bfs_routes_around_l_wall() {
+        let mut w = World::new(515, 320, 180);
+        let rx = (w.refuge_x / TILE_SIZE as f32).floor() as usize;
+        let ry = (w.refuge_y / TILE_SIZE as f32).floor() as usize;
+
+        // Preparar tierra firme alrededor del refugio y construir muro en L
+        for gy in (ry - 2)..=(ry + 2) {
+            for gx in (rx - 2)..=(rx + 3) {
+                let idx = gy * w.grid_w + gx;
+                w.tiles[idx].kind = TileKind::Earth;
+                w.walls[idx].state = WallState::None;
+            }
+        }
+        w.set_storage_zone_tile(rx - 1, ry, true);
+        w.spawn_floor_item(
+            FloorItemKind::Wood,
+            (rx - 1) as f32 * TILE_SIZE as f32 + 32.0,
+            ry as f32 * TILE_SIZE as f32 + 32.0,
+            6,
+            true,
+        );
+        w.recount_storage_totals();
+
+        // Colocar plano de muro justo encima de donde está parado el colono 0 y terminarlo
+        let bx = rx + 1;
+        let by = ry;
+        let bidx = by * w.grid_w + bx;
+        assert!(w.set_wall_blueprint_tile(bx, by));
+        w.colonists[0].intent = ColonistIntent::BuildWall;
+        w.colonists[0].target_wall_tile = Some(bidx);
+        w.colonists[0].target_x = (bx as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[0].target_y = (by as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[0].x = w.colonists[0].target_x;
+        w.colonists[0].y = w.colonists[0].target_y;
+
+        for _ in 0..45 {
+            w.step_simulation(0.05);
+        }
+        assert_eq!(w.walls[bidx].state, WallState::WoodWall);
+        // El colono no puede quedar atrapado dentro de la loseta de pared construida
+        let cgx = (w.colonists[0].x / TILE_SIZE as f32).floor() as usize;
+        let cgy = (w.colonists[0].y / TILE_SIZE as f32).floor() as usize;
+        assert!(cgx != bx || cgy != by);
+
+        // Levantar barrera vertical de 3 losetas entre colono 1 y su destino y comprobar rodeo por BFS sin atasco
+        for wy in (ry - 1)..=(ry + 1) {
+            let idx = wy * w.grid_w + (rx + 1);
+            w.walls[idx].state = WallState::WoodWall;
+        }
+        w.colonists[1].x = (rx as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[1].y = (ry as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[1].intent = ColonistIntent::Wander;
+        w.colonists[1].target_x = ((rx + 2) as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[1].target_y = (ry as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[1].wp_refresh_timer = 0.0;
+        let wp = w.next_land_step(
+            w.colonists[1].x,
+            w.colonists[1].y,
+            w.colonists[1].target_x,
+            w.colonists[1].target_y,
+        );
+        // El primer paso de BFS debe rodear el muro en Y en lugar de atravesar (rx+1, ry)
+        let wp_gx = (wp.0 / TILE_SIZE as f32).floor() as usize;
+        assert_ne!(wp_gx, rx + 1);
+    }
 }
+

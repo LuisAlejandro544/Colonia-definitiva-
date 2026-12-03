@@ -14,7 +14,9 @@ use wasm_bindgen::prelude::*;
 use crate::lua_vm::{push_lua_log, LuaVm, DEFAULT_COLONY_LUA};
 use crate::pixel_art::ColonistAnim;
 use crate::png_export::{export_atlas_png, export_world_map_png};
-use crate::world::{map_dimensions_for_code, ColonistIntent, ProfessionEntry, World, TILE_SIZE};
+use crate::world::{
+    map_dimensions_for_code, ColonistIntent, CropKind, ProfessionEntry, World, TILE_SIZE,
+};
 
 /* ==================== SOPORTE LIBC / TRAMPOLÍN PARA LUA 5.5.1 EN WASM32 ==================== */
 
@@ -259,20 +261,64 @@ impl ColonyEngine {
         let gy = (wy / TILE_SIZE as f32).floor() as isize;
         let mut changed = false;
         if !active {
-            // Al usar el borrador (- Zona), también limpia designaciones de tala/minado cercanas
+            // Al usar el borrador (- Zona), limpia designaciones y capas de zona/pared/cultivo
             if self.world.designate_at_world(wx, wy, 0) {
                 changed = true;
             }
+            if gx >= 0 && gy >= 0 && self.world.erase_tile_layers(gx as usize, gy as usize) {
+                changed = true;
+            }
+            return changed;
         }
         if gx >= 0 && gy >= 0 {
-            if self.world.set_storage_zone_tile(gx as usize, gy as usize, active) {
+            if self.world.set_storage_zone_tile(gx as usize, gy as usize, true) {
                 changed = true;
             }
         }
         changed
     }
 
-    /// Designa tala (mode=1), minado de menas de roca (mode=2) o desmarca (mode=0) bajo el puntero
+    /// Coloca un plano de pared de madera bajo la posición en pantalla
+    pub fn designate_wall_screen(&mut self, sx: f32, sy: f32) -> bool {
+        let zoom = self.world.zoom.clamp(0.65, 2.2);
+        let wx = self.world.cam_x + (sx - self.world.fb_w as f32 * 0.5) / zoom;
+        let wy = self.world.cam_y + (sy - self.world.fb_h as f32 * 0.5) / zoom;
+        let gx = (wx / TILE_SIZE as f32).floor() as isize;
+        let gy = (wy / TILE_SIZE as f32).floor() as isize;
+        if gx >= 0 && gy >= 0 {
+            self.world.set_wall_blueprint_tile(gx as usize, gy as usize)
+        } else {
+            false
+        }
+    }
+
+    /// Marca o actualiza una parcela de cultivo (crop_code: 0=Papas, 1=Zanahorias) bajo el puntero
+    pub fn set_farm_zone_screen(&mut self, sx: f32, sy: f32, crop_code: u8) -> bool {
+        let zoom = self.world.zoom.clamp(0.65, 2.2);
+        let wx = self.world.cam_x + (sx - self.world.fb_w as f32 * 0.5) / zoom;
+        let wy = self.world.cam_y + (sy - self.world.fb_h as f32 * 0.5) / zoom;
+        let gx = (wx / TILE_SIZE as f32).floor() as isize;
+        let gy = (wy / TILE_SIZE as f32).floor() as isize;
+        if gx >= 0 && gy >= 0 {
+            self.world
+                .set_farm_zone_tile(gx as usize, gy as usize, CropKind::from_u8(crop_code))
+        } else {
+            false
+        }
+    }
+
+    /// Cambia el cultivo seleccionado de una parcela o toda su zona conectada
+    pub fn set_farm_zone_crop(
+        &mut self,
+        tile_idx: usize,
+        crop_code: u8,
+        apply_connected: bool,
+    ) -> bool {
+        self.world
+            .set_farm_zone_crop(tile_idx, CropKind::from_u8(crop_code), apply_connected)
+    }
+
+    /// Designa tala (mode=1), minado de menas (mode=2), corte de arbustos (mode=3) o desmarca (mode=0)
     pub fn designate_work_screen(&mut self, sx: f32, sy: f32, mode: u8) -> bool {
         let zoom = self.world.zoom.clamp(0.65, 2.2);
         let wx = self.world.cam_x + (sx - self.world.fb_w as f32 * 0.5) / zoom;
@@ -290,14 +336,15 @@ impl ColonyEngine {
         self.world.toggle_colonist_profession(colonist_id, prof_code)
     }
 
-    /// Cierra la selección actual de colono/objeto
+    /// Cierra la selección actual de colono/objeto/cultivo
     pub fn clear_selection(&mut self) {
         self.world.selected_colonist_id = None;
         self.world.selected_prop_id = None;
         self.world.selected_item_id = None;
+        self.world.selected_farm_tile = None;
     }
 
-    /// Inspecciona colonos al hacer clic; si hace clic afuera de un colono, cierra el menú del colono
+    /// Inspecciona colonos o zonas de cultivo al hacer clic; si hace clic afuera, cierra inspectores
     pub fn click_screen(&mut self, sx: f32, sy: f32) {
         let zoom = self.world.zoom.clamp(0.65, 2.2);
         let wx = self.world.cam_x + (sx - self.world.fb_w as f32 * 0.5) / zoom;
@@ -314,6 +361,7 @@ impl ColonyEngine {
             self.world.selected_colonist_id = Some(cid);
             self.world.selected_prop_id = None;
             self.world.selected_item_id = None;
+            self.world.selected_farm_tile = None;
             return;
         }
 
@@ -330,6 +378,7 @@ impl ColonyEngine {
         if let Some((iid, _)) = hit_item {
             self.world.selected_item_id = Some(iid);
             self.world.selected_prop_id = None;
+            self.world.selected_farm_tile = None;
             return;
         }
 
@@ -343,10 +392,28 @@ impl ColonyEngine {
         if let Some((pid, _)) = hit_prop {
             self.world.selected_prop_id = Some(pid);
             self.world.selected_item_id = None;
-        } else {
-            self.world.selected_prop_id = None;
-            self.world.selected_item_id = None;
+            self.world.selected_farm_tile = None;
+            return;
         }
+
+        self.world.selected_prop_id = None;
+        self.world.selected_item_id = None;
+
+        // Revisar si el clic cayó en una zona de cultivo para abrir su selector de semilla
+        let gx = (wx / TILE_SIZE as f32).floor() as isize;
+        let gy = (wy / TILE_SIZE as f32).floor() as isize;
+        if gx >= 0
+            && gy >= 0
+            && (gx as usize) < self.world.grid_w
+            && (gy as usize) < self.world.grid_h
+        {
+            let idx = gy as usize * self.world.grid_w + gx as usize;
+            if self.world.farm_plots[idx].active {
+                self.world.selected_farm_tile = Some(idx);
+                return;
+            }
+        }
+        self.world.selected_farm_tile = None;
     }
 
     pub fn select_colonist(&mut self, id: u32) {
@@ -401,6 +468,10 @@ impl ColonyEngine {
                 ColonistIntent::PickupItem => "Recogiendo del piso",
                 ColonistIntent::HaulToStorage => "Llevando al almacén",
                 ColonistIntent::Rest => "Descansando",
+                ColonistIntent::Sleep => "Durmiendo",
+                ColonistIntent::BuildWall => "Construyendo pared",
+                ColonistIntent::TendFarm => "Cultivando",
+                ColonistIntent::CutShrub => "Cortando arbusto",
             };
             let anim_label = match c.anim {
                 ColonistAnim::Idle => "Reposo",
@@ -408,6 +479,7 @@ impl ColonyEngine {
                 ColonistAnim::Work => "Trabajando",
                 ColonistAnim::Carry => "Cargando",
                 ColonistAnim::Swim => "Nadando",
+                ColonistAnim::Sleep => "Durmiendo",
             };
             let carrying_label = match c.carrying_item {
                 Some(k) => format!("\"{}\"", k.label_es()),
@@ -445,6 +517,25 @@ impl ColonyEngine {
             "null".to_string()
         };
 
+        let sel_farm_json = if let Some(idx) = self.world.selected_farm_tile {
+            if let Some(fc) = self.world.farm_plots.get(idx).filter(|f| f.active) {
+                let zone_cells = self.world.count_connected_farm_cells(idx);
+                format!(
+                    r#"{{"tileIdx":{},"cropCode":{},"cropName":"{}","stageName":"{}","growthPct":{},"zoneCells":{}}}"#,
+                    idx,
+                    fc.crop as u8,
+                    fc.crop.label_es(),
+                    fc.stage.label_es(),
+                    (fc.growth * 100.0).round() as i32,
+                    zone_cells
+                )
+            } else {
+                "null".to_string()
+            }
+        } else {
+            "null".to_string()
+        };
+
         let logs = self
             .lua
             .take_logs()
@@ -461,24 +552,38 @@ impl ColonyEngine {
         let (_, _, map_size_label) = map_dimensions_for_code(self.world.map_size_code);
         let cname = escape_json(&self.world.colony_name);
         let biome_name = escape_json(self.world.biome.label_es());
+        let camera_biome = escape_json(self.world.camera_biome_label());
 
         format!(
-            r#"{{"seed":{},"colonyName":"{}","biomeName":"{}","mapSizeCode":{},"mapSizeLabel":"{}","gridW":{},"gridH":{},"wood":{},"stone":{},"food":{},"looseItems":{},"storedItems":{},"storageCells":{},"designatedTrees":{},"designatedOres":{},"cycle":{},"timeOfDay":{:.3},"colonists":{},"refugeX":{:.1},"refugeY":{:.1},"camX":{:.1},"camY":{:.1},"zoom":{:.2},"selected":{},"luaLogs":[{}],"luaError":{}}}"#,
+            r#"{{"seed":{},"colonyName":"{}","biomeName":"{}","cameraBiome":"{}","mapSizeCode":{},"mapSizeLabel":"{}","gridW":{},"gridH":{},"wood":{},"woodOak":{},"woodPine":{},"woodWillow":{},"woodPalm":{},"sticks":{},"stone":{},"food":{},"potatoes":{},"carrots":{},"looseItems":{},"storedItems":{},"storageCells":{},"designatedTrees":{},"designatedOres":{},"designatedShrubs":{},"wallBlueprints":{},"builtWalls":{},"farmCells":{},"farmTasks":{},"cycle":{},"timeOfDay":{:.3},"colonists":{},"refugeX":{:.1},"refugeY":{:.1},"camX":{:.1},"camY":{:.1},"zoom":{:.2},"selected":{},"selectedFarm":{},"luaLogs":[{}],"luaError":{}}}"#,
             self.world.seed,
             cname,
             biome_name,
+            camera_biome,
             self.world.map_size_code,
             map_size_label,
             self.world.grid_w,
             self.world.grid_h,
             self.world.wood,
+            self.world.wood_oak,
+            self.world.wood_pine,
+            self.world.wood_willow,
+            self.world.wood_palm,
+            self.world.sticks,
             self.world.stone,
             self.world.food,
+            self.world.potatoes,
+            self.world.carrots,
             self.world.loose_items_count,
             self.world.stored_items_count,
             self.world.storage_cells_count,
             self.world.designated_trees_count,
             self.world.designated_ores_count,
+            self.world.designated_shrubs_count,
+            self.world.wall_blueprints_count,
+            self.world.built_walls_count,
+            self.world.farm_cells_count,
+            self.world.farm_tasks_count,
             self.world.cycle,
             self.world.time_of_day,
             self.world.colonists.len(),
@@ -488,6 +593,7 @@ impl ColonyEngine {
             self.world.cam_y,
             self.world.zoom,
             sel_json,
+            sel_farm_json,
             logs,
             lua_err
         )

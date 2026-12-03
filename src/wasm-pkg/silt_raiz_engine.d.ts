@@ -5,15 +5,19 @@ export class ColonyEngine {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Cierra la selección actual de colono/objeto
+     * Cierra la selección actual de colono/objeto/cultivo
      */
     clear_selection(): void;
     /**
-     * Inspecciona colonos al hacer clic; si hace clic afuera de un colono, cierra el menú del colono
+     * Inspecciona colonos o zonas de cultivo al hacer clic; si hace clic afuera, cierra inspectores
      */
     click_screen(sx: number, sy: number): void;
     /**
-     * Designa tala (mode=1), minado de menas de roca (mode=2) o desmarca (mode=0) bajo el puntero
+     * Coloca un plano de pared de madera bajo la posición en pantalla
+     */
+    designate_wall_screen(sx: number, sy: number): boolean;
+    /**
+     * Designa tala (mode=1), minado de menas (mode=2), corte de arbustos (mode=3) o desmarca (mode=0)
      */
     designate_work_screen(sx: number, sy: number, mode: number): boolean;
     eval_lua(script: string): string;
@@ -35,6 +39,14 @@ export class ColonyEngine {
     resize(width: number, height: number): void;
     select_colonist(id: number): void;
     set_camera(x: number, y: number): void;
+    /**
+     * Cambia el cultivo seleccionado de una parcela o toda su zona conectada
+     */
+    set_farm_zone_crop(tile_idx: number, crop_code: number, apply_connected: boolean): boolean;
+    /**
+     * Marca o actualiza una parcela de cultivo (crop_code: 0=Papas, 1=Zanahorias) bajo el puntero
+     */
+    set_farm_zone_screen(sx: number, sy: number, crop_code: number): boolean;
     /**
      * Marca o elimina una celda de Zona de Almacenamiento bajo la posición en pantalla
      */
@@ -60,6 +72,7 @@ export interface InitOutput {
     readonly __wbg_colonyengine_free: (a: number, b: number) => void;
     readonly colonyengine_clear_selection: (a: number) => void;
     readonly colonyengine_click_screen: (a: number, b: number, c: number) => void;
+    readonly colonyengine_designate_wall_screen: (a: number, b: number, c: number) => number;
     readonly colonyengine_designate_work_screen: (a: number, b: number, c: number, d: number) => number;
     readonly colonyengine_eval_lua: (a: number, b: number, c: number) => [number, number];
     readonly colonyengine_export_atlas_png: (a: number) => [number, number];
@@ -77,6 +90,8 @@ export interface InitOutput {
     readonly colonyengine_resize: (a: number, b: number, c: number) => void;
     readonly colonyengine_select_colonist: (a: number, b: number) => void;
     readonly colonyengine_set_camera: (a: number, b: number, c: number) => void;
+    readonly colonyengine_set_farm_zone_crop: (a: number, b: number, c: number, d: number) => number;
+    readonly colonyengine_set_farm_zone_screen: (a: number, b: number, c: number, d: number) => number;
     readonly colonyengine_set_storage_zone_screen: (a: number, b: number, c: number, d: number) => number;
     readonly colonyengine_set_zoom: (a: number, b: number) => void;
     readonly colonyengine_setup_colony: (a: number, b: number, c: number, d: number, e: number) => void;

@@ -31,12 +31,30 @@ export const RANDOM_COLONY_NAMES: string[] = [
   'Paso del Limo',
 ];
 
+export type CropKindCode = 0 | 1;
+
+export interface CropOption {
+  code: CropKindCode;
+  label: string;
+  color: string;
+}
+
+export const CROP_OPTIONS: CropOption[] = [
+  { code: 0, label: 'Papas', color: '#8bc27a' },
+  { code: 1, label: 'Zanahorias', color: '#e59246' },
+];
+
+export const WOOD_WALL_COST = 3;
+
 export type ZoneBrushMode =
   | 'inspect'
   | 'add_zone'
   | 'remove_zone'
   | 'designate_chop'
-  | 'designate_mine';
+  | 'designate_mine'
+  | 'designate_cut'
+  | 'build_wall'
+  | 'add_farm';
 
 export const MAX_COLONIST_PROFESSIONS = 5;
 
@@ -77,22 +95,44 @@ export interface SelectedColonistHud {
   professions: ColonistProfessionHud[];
 }
 
+export interface SelectedFarmHud {
+  tileIdx: number;
+  cropCode: CropKindCode;
+  cropName: string;
+  stageName: string;
+  growthPct: number;
+  zoneCells: number;
+}
+
 export interface ColonyHudSnapshot {
   seed: number;
   colonyName: string;
   biomeName: string;
+  cameraBiome: string;
   mapSizeCode: MapSizeCode;
   mapSizeLabel: string;
   gridW: number;
   gridH: number;
   wood: number;
+  woodOak: number;
+  woodPine: number;
+  woodWillow: number;
+  woodPalm: number;
+  sticks: number;
   stone: number;
   food: number;
+  potatoes: number;
+  carrots: number;
   looseItems: number;
   storedItems: number;
   storageCells: number;
   designatedTrees: number;
   designatedOres: number;
+  designatedShrubs: number;
+  wallBlueprints: number;
+  builtWalls: number;
+  farmCells: number;
+  farmTasks: number;
   cycle: number;
   timeOfDay: number;
   colonists: number;
@@ -102,8 +142,55 @@ export interface ColonyHudSnapshot {
   camY: number;
   zoom: number;
   selected: SelectedColonistHud | null;
+  selectedFarm: SelectedFarmHud | null;
   luaLogs: string[];
   luaError: string | null;
+}
+
+/** Estado inicial seguro del HUD antes de recibir la primera instantánea de WebAssembly */
+export function createInitialHudSnapshot(): ColonyHudSnapshot {
+  return {
+    seed: 0,
+    colonyName: 'Valleverde',
+    biomeName: 'Continente Variado',
+    cameraBiome: 'Bosque de Roble',
+    mapSizeCode: 1,
+    mapSizeLabel: 'Mediano (44×44)',
+    gridW: 44,
+    gridH: 44,
+    wood: 0,
+    woodOak: 0,
+    woodPine: 0,
+    woodWillow: 0,
+    woodPalm: 0,
+    sticks: 0,
+    stone: 0,
+    food: 0,
+    potatoes: 0,
+    carrots: 0,
+    looseItems: 0,
+    storedItems: 0,
+    storageCells: 0,
+    designatedTrees: 0,
+    designatedOres: 0,
+    designatedShrubs: 0,
+    wallBlueprints: 0,
+    builtWalls: 0,
+    farmCells: 0,
+    farmTasks: 0,
+    cycle: 1,
+    timeOfDay: 0.22,
+    colonists: 6,
+    refugeX: 1408,
+    refugeY: 1408,
+    camX: 1408,
+    camY: 1408,
+    zoom: 1,
+    selected: null,
+    selectedFarm: null,
+    luaLogs: [],
+    luaError: null,
+  };
 }
 
 /** Valida si se puede activar/desactivar una profesión sin superar el máximo permitido (5) ni quedar en 0 */
@@ -187,4 +274,65 @@ export function formatDayPhaseLabel(timeOfDay: number): string {
 
 export function isPortraitWarningNeeded(width: number, height: number): boolean {
   return width < 768 && height > width * 1.05;
+}
+
+export interface FullscreenOrientationResult {
+  fullscreenRequested: boolean;
+  orientationLocked: boolean;
+}
+
+interface FullscreenTargetLike {
+  requestFullscreen?: (options?: { navigationUI?: 'hide' | 'show' | 'auto' }) => Promise<void>;
+  webkitRequestFullscreen?: () => Promise<void> | void;
+}
+
+interface DocumentFullscreenLike {
+  fullscreenElement?: Element | null;
+  documentElement?: FullscreenTargetLike | null;
+}
+
+interface ScreenOrientationLike {
+  orientation?: {
+    lock?: (orientation: 'landscape' | 'landscape-primary') => Promise<void>;
+  } | null;
+}
+
+/**
+ * Solicita pantalla completa ocultando la barra de navegación del móvil y bloquea orientación horizontal.
+ * Maneja de forma segura navegadores sin soporte completo de Orientation Lock API.
+ */
+export async function requestLandscapeFullscreen(
+  doc: DocumentFullscreenLike | undefined = typeof document !== 'undefined' ? document : undefined,
+  scr: ScreenOrientationLike | undefined = typeof screen !== 'undefined' ? screen : undefined
+): Promise<FullscreenOrientationResult> {
+  let fullscreenRequested = false;
+  let orientationLocked = false;
+
+  const root = doc?.documentElement;
+  if (root && !doc?.fullscreenElement) {
+    try {
+      if (typeof root.requestFullscreen === 'function') {
+        await root.requestFullscreen({ navigationUI: 'hide' });
+        fullscreenRequested = true;
+      } else if (typeof root.webkitRequestFullscreen === 'function') {
+        await root.webkitRequestFullscreen();
+        fullscreenRequested = true;
+      }
+    } catch {
+      fullscreenRequested = false;
+    }
+  } else if (doc?.fullscreenElement) {
+    fullscreenRequested = true;
+  }
+
+  if (scr?.orientation && typeof scr.orientation.lock === 'function') {
+    try {
+      await scr.orientation.lock('landscape');
+      orientationLocked = true;
+    } catch {
+      orientationLocked = false;
+    }
+  }
+
+  return { fullscreenRequested, orientationLocked };
 }

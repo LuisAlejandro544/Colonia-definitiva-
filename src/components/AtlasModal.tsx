@@ -122,10 +122,10 @@ export function AtlasModal({ seed, getAtlasPng, getWorldPng, onClose }: AtlasMod
 
           {tab === 'atlas' ? (
             <p className="text-xs text-[#9fb09e] text-center max-w-2xl">
-              Fila 1: Tierra (Césped completo, Musgo, Lodo húmedo, Arcilla · 64×64) y Piedra (4 variantes 64×64) ·
-              Fila 2: Mar sereno (profundo y costero · 64×64) y 4 especies de Árboles (64×64) · Fila 3: Refugio (64×64),
-              Arbustos (48×48) y Recursos (48×48) · Fila 4: 5 Herramientas 48×48 (Pala, Pico, Espada, Hacha, Azada) ·
-              Filas 5–6: Colonos humanos procedurales 48×48 con herramientas y objetos en mano.
+              Fila 1: Tierra (4 biomas · 64×64) y Piedra (4 variantes 64×64) · Fila 2: Mar sereno y 4 Árboles (Roble,
+              Pino, Sauce, Palma · 64×64) · Fila 3: Refugio, Arbustos y Recursos · Fila 4: 5 Herramientas 48×48 (Pala,
+              Pico, Espada, Hacha, Azada), Palos y 4 maderas de bioma · Filas 5–6: Colonos humanos · Fila 7: Paredes
+              conectadas de troncos 64×64.
             </p>
           ) : (
             <p className="text-xs text-[#9fb09e] text-center">

@@ -14,13 +14,13 @@ export class ColonyEngine {
         wasm.__wbg_colonyengine_free(ptr, 0);
     }
     /**
-     * Cierra la selección actual de colono/objeto
+     * Cierra la selección actual de colono/objeto/cultivo
      */
     clear_selection() {
         wasm.colonyengine_clear_selection(this.__wbg_ptr);
     }
     /**
-     * Inspecciona colonos al hacer clic; si hace clic afuera de un colono, cierra el menú del colono
+     * Inspecciona colonos o zonas de cultivo al hacer clic; si hace clic afuera, cierra inspectores
      * @param {number} sx
      * @param {number} sy
      */
@@ -28,7 +28,17 @@ export class ColonyEngine {
         wasm.colonyengine_click_screen(this.__wbg_ptr, sx, sy);
     }
     /**
-     * Designa tala (mode=1), minado de menas de roca (mode=2) o desmarca (mode=0) bajo el puntero
+     * Coloca un plano de pared de madera bajo la posición en pantalla
+     * @param {number} sx
+     * @param {number} sy
+     * @returns {boolean}
+     */
+    designate_wall_screen(sx, sy) {
+        const ret = wasm.colonyengine_designate_wall_screen(this.__wbg_ptr, sx, sy);
+        return ret !== 0;
+    }
+    /**
+     * Designa tala (mode=1), minado de menas (mode=2), corte de arbustos (mode=3) o desmarca (mode=0)
      * @param {number} sx
      * @param {number} sy
      * @param {number} mode
@@ -199,6 +209,28 @@ export class ColonyEngine {
      */
     set_camera(x, y) {
         wasm.colonyengine_set_camera(this.__wbg_ptr, x, y);
+    }
+    /**
+     * Cambia el cultivo seleccionado de una parcela o toda su zona conectada
+     * @param {number} tile_idx
+     * @param {number} crop_code
+     * @param {boolean} apply_connected
+     * @returns {boolean}
+     */
+    set_farm_zone_crop(tile_idx, crop_code, apply_connected) {
+        const ret = wasm.colonyengine_set_farm_zone_crop(this.__wbg_ptr, tile_idx, crop_code, apply_connected);
+        return ret !== 0;
+    }
+    /**
+     * Marca o actualiza una parcela de cultivo (crop_code: 0=Papas, 1=Zanahorias) bajo el puntero
+     * @param {number} sx
+     * @param {number} sy
+     * @param {number} crop_code
+     * @returns {boolean}
+     */
+    set_farm_zone_screen(sx, sy, crop_code) {
+        const ret = wasm.colonyengine_set_farm_zone_screen(this.__wbg_ptr, sx, sy, crop_code);
+        return ret !== 0;
     }
     /**
      * Marca o elimina una celda de Zona de Almacenamiento bajo la posición en pantalla

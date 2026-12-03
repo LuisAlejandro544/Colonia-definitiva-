@@ -4,14 +4,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ALL_PROFESSIONS,
+  CROP_OPTIONS,
   MAP_SIZE_OPTIONS,
   MAX_COLONIST_PROFESSIONS,
+  WOOD_WALL_COST,
   canToggleProfession,
   clientToFramebufferCoords,
   computeInternalResolution,
+  createInitialHudSnapshot,
   formatDayPhaseLabel,
   generateCryptoRandomSeed,
   isPortraitWarningNeeded,
+  requestLandscapeFullscreen,
   sanitizeColonyName,
   sanitizeSeedInput,
 } from './gameState.ts';
@@ -53,6 +57,17 @@ test('ALL_PROFESSIONS exposes the 7 professions and enforces max 5 per colonist'
   assert.equal(canToggleProfession(1, true), false);
 });
 
+test('CROP_OPTIONS defines Papas and Zanahorias and wooden wall cost', () => {
+  assert.deepEqual(
+    CROP_OPTIONS.map((c) => [c.code, c.label]),
+    [
+      [0, 'Papas'],
+      [1, 'Zanahorias'],
+    ]
+  );
+  assert.equal(WOOD_WALL_COST, 3);
+});
+
 test('sanitizeSeedInput parses numeric seeds and falls back safely', () => {
   assert.equal(sanitizeSeedInput('12345'), 12345);
   assert.equal(sanitizeSeedInput('abc987xyz'), 987);
@@ -88,4 +103,59 @@ test('formatDayPhaseLabel and isPortraitWarningNeeded cover all cases', () => {
   assert.equal(formatDayPhaseLabel(0.92), 'Penumbra');
   assert.equal(isPortraitWarningNeeded(390, 844), true);
   assert.equal(isPortraitWarningNeeded(844, 390), false);
+});
+
+test('requestLandscapeFullscreen requests fullscreen and landscape lock safely', async () => {
+  let fsOpts: unknown = null;
+  let lockArg: unknown = null;
+  const res = await requestLandscapeFullscreen(
+    {
+      fullscreenElement: null,
+      documentElement: {
+        requestFullscreen: async (opts) => {
+          fsOpts = opts;
+        },
+      },
+    },
+    {
+      orientation: {
+        lock: async (orientation) => {
+          lockArg = orientation;
+        },
+      },
+    }
+  );
+  assert.deepEqual(res, { fullscreenRequested: true, orientationLocked: true });
+  assert.deepEqual(fsOpts, { navigationUI: 'hide' });
+  assert.equal(lockArg, 'landscape');
+
+  const fallback = await requestLandscapeFullscreen(
+    {
+      fullscreenElement: null,
+      documentElement: {
+        requestFullscreen: async () => {
+          throw new Error('denied');
+        },
+      },
+    },
+    {
+      orientation: {
+        lock: async () => {
+          throw new Error('unsupported');
+        },
+      },
+    }
+  );
+  assert.deepEqual(fallback, { fullscreenRequested: false, orientationLocked: false });
+});
+
+test('createInitialHudSnapshot initializes biome wood species, sticks, and designations', () => {
+  const hud = createInitialHudSnapshot();
+  assert.equal(hud.cameraBiome, 'Bosque de Roble');
+  assert.equal(hud.woodOak, 0);
+  assert.equal(hud.woodPine, 0);
+  assert.equal(hud.woodWillow, 0);
+  assert.equal(hud.woodPalm, 0);
+  assert.equal(hud.sticks, 0);
+  assert.equal(hud.designatedShrubs, 0);
 });

@@ -167,13 +167,14 @@ impl ToolKind {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ColonistAnim {
     Idle = 0,
     Walk = 1,
     Work = 2,
     Carry = 3,
     Swim = 4,
+    Sleep = 5,
 }
 
 #[derive(Clone, Copy)]
@@ -263,13 +264,15 @@ fn draw_tool_in_hand(sp: &mut Sprite, tool: ToolKind, hx: f32, hy: f32, dir_x: f
 
     match tool {
         ToolKind::Shovel => {
-            // Pala: mango largo + hoja ancha plana
+            // Pala: empuñadura en T, mango largo y hoja puntiaguda de acero
             sp.fill_capsule(bx, by, tx, ty, 0.85, wood);
+            sp.fill_rect(bx.round() as i32 - 1, by.round() as i32, 3, 1, wood_hi);
             let ix = tx.round() as i32;
             let iy = ty.round() as i32;
-            sp.fill_rect(ix - 2, iy - 3, 4, 4, steel);
-            sp.fill_rect(ix - 1, iy - 4, 2, 1, steel_hi);
-            sp.set(ix, iy, steel_dark);
+            sp.fill_rect(ix - 2, iy - 2, 5, 2, steel_dark);
+            sp.fill_rect(ix - 1, iy - 4, 3, 3, steel);
+            sp.set(ix, iy - 5, steel_hi);
+            sp.set(ix - 1, iy - 3, steel_hi);
         }
         ToolKind::Pickaxe => {
             // Pico: mango + arco metálico doble punta
@@ -290,13 +293,15 @@ fn draw_tool_in_hand(sp: &mut Sprite, tool: ToolKind, hx: f32, hy: f32, dir_x: f
             sp.fill_capsule(hilt_x + side * 0.4, hilt_y - 1.5, tip_x, tip_y, 0.5, steel_hi);
         }
         ToolKind::Axe => {
-            // Hacha: mango + filo ancho lateral
+            // Hacha: mango curvo y hoja acampanada con filo brillante
             sp.fill_capsule(bx, by, tx, ty, 0.9, wood);
             let ix = tx.round() as i32;
             let iy = ty.round() as i32;
-            let blade_dir = if side < 0.0 { -2 } else { 1 };
-            sp.fill_rect(ix + blade_dir, iy - 2, 3, 4, steel);
-            sp.fill_rect(ix + blade_dir + if side < 0.0 { 0 } else { 2 }, iy - 2, 1, 4, steel_hi);
+            let s = if side < 0.0 { -1 } else { 1 };
+            sp.fill_rect(ix, iy - 1, 2, 2, steel_dark);
+            sp.fill_rect(ix + s, iy - 2, 2, 3, steel);
+            sp.fill_rect(ix + s * 2, iy - 2, 2, 5, steel);
+            sp.fill_rect(ix + s * 3, iy - 2, 1, 5, steel_hi);
         }
         ToolKind::Hoe => {
             // Azada: mango + hoja en L perpendicular para labrar tierra
@@ -313,7 +318,7 @@ fn draw_tool_in_hand(sp: &mut Sprite, tool: ToolKind, hx: f32, hy: f32, dir_x: f
 
 /// Genera un sprite 48x48 de colono HUMANO procedural en vista centinela con manos visibles, herramientas y carga.
 /// `facing`: 0 = Sur (frente), 1 = Este (derecha), 2 = Norte (espalda), 3 = Oeste (izquierda).
-/// `carry_kind`: 0=madera, 1=piedra, 2=bayas, 3=pala, 4=pico, 5=espada, 6=hacha, 7=azada.
+/// `carry_kind`: 0=roble, 1=piedra, 2=bayas, 3..7=herramientas, 8=papas, 9=zanahorias, 10=palos, 11=pino, 12=sauce, 13=palma.
 pub fn generate_colonist_frame(
     app: &ColonistAppearance,
     anim: ColonistAnim,
@@ -324,6 +329,29 @@ pub fn generate_colonist_frame(
 ) -> Sprite {
     let mut sp = Sprite::new(48, 48);
     let f = frame % 4;
+
+    if anim == ColonistAnim::Sleep {
+        let breath = if f == 1 || f == 2 { -1.0 } else { 0.0 };
+        // Sombra y manta/petate de descanso en el suelo
+        sp.fill_ellipse(24.0, 39.0, 16.0, 5.0, rgba(14, 18, 18, 100));
+        sp.fill_rect(10, 33, 28, 7, rgba(84, 72, 54, 255));
+        sp.fill_rect(11, 34, 26, 5, rgba(112, 94, 68, 255));
+        // Piernas y botas estiradas
+        sp.fill_capsule(25.0, 35.0, 34.0, 36.0, 2.0, app.pants_col);
+        sp.fill_rect(34, 34, 3, 3, rgba(44, 34, 28, 255));
+        // Torso acostado con respiración suave
+        sp.fill_ellipse(22.0, 34.0 + breath * 0.5, 7.0, 3.6, app.tunic_base);
+        sp.fill_ellipse(22.0, 35.0, 6.5, 2.4, app.tunic_shade);
+        // Mano descansando sobre el pecho
+        draw_hand(&mut sp, 22, (34.0 + breath * 0.5).round() as i32, app.skin_base, app.skin_hi, app.skin_shade, true);
+        // Cabeza apoyada con ojos cerrados
+        sp.fill_ellipse(13.5, 32.5, 4.6, 4.4, app.skin_base);
+        sp.fill_ellipse(11.5, 31.2, 4.2, 2.6, app.hair_base);
+        sp.fill_rect(13, 32, 2, 1, rgba(26, 28, 34, 255));
+        sp.apply_outline(rgba(18, 20, 22, 255));
+        return sp;
+    }
+
     let phase = (f as f32) * std::f32::consts::FRAC_PI_2;
 
     let bob_y = match anim {
@@ -331,6 +359,7 @@ pub fn generate_colonist_frame(
         ColonistAnim::Walk | ColonistAnim::Carry => (phase.sin().abs() * -2.0).round(),
         ColonistAnim::Work => if f == 2 { 1.5 } else { -0.5 },
         ColonistAnim::Swim => (phase.sin() * 1.0).round(),
+        ColonistAnim::Sleep => 0.0,
     };
 
     let cx = 24.0;
@@ -454,6 +483,7 @@ pub fn generate_colonist_frame(
             let stroke = phase.cos() * 3.5;
             (cx - 9.0, base_y - 7.5 + stroke, cx + 9.0, base_y - 7.5 - stroke)
         }
+        ColonistAnim::Sleep => (cx, base_y, cx, base_y),
     };
 
     // Mangas superiores de la túnica + antebrazos humanos
@@ -472,14 +502,9 @@ pub fn generate_colonist_frame(
     draw_hand(&mut sp, lhx.round() as i32, lhy.round() as i32, app.skin_base, app.skin_hi, app.skin_shade, false);
     draw_hand(&mut sp, rhx.round() as i32, rhy.round() as i32, app.skin_base, app.skin_hi, app.skin_shade, true);
 
-    // Herramienta equipada visible en la mano derecha (si no carga un bulto con ambas manos)
+    // Herramienta equipada visible en la mano derecha (solo la herramienta real equipada)
     if anim != ColonistAnim::Carry {
-        let tool_to_draw = if anim == ColonistAnim::Work && equipped_tool == ToolKind::None {
-            ToolKind::Axe
-        } else {
-            equipped_tool
-        };
-        draw_tool_in_hand(&mut sp, tool_to_draw, rhx, rhy, dir_x, anim == ColonistAnim::Work, f);
+        draw_tool_in_hand(&mut sp, equipped_tool, rhx, rhy, dir_x, anim == ColonistAnim::Work, f);
     }
 
     // Objeto sostenido con ambas manos al acarrear del piso al almacén
@@ -487,9 +512,16 @@ pub fn generate_colonist_frame(
         let bx = cx.round() as i32;
         let by = (base_y - 19.0).round() as i32;
         match carry_kind {
-            0 => {
-                sp.fill_rect(bx - 6, by - 2, 12, 4, rgba(126, 86, 52, 255));
-                sp.fill_rect(bx - 6, by - 2, 2, 4, rgba(206, 170, 124, 255));
+            0 | 11 | 12 | 13 => {
+                // Troncos según tipo de madera del bioma (0=Roble, 11=Pino, 12=Sauce, 13=Palma)
+                let (bark, ring) = match carry_kind {
+                    11 => (rgba(132, 74, 46, 255), rgba(226, 186, 132, 255)),
+                    12 => (rgba(128, 132, 114, 255), rgba(212, 214, 186, 255)),
+                    13 => (rgba(154, 112, 62, 255), rgba(224, 190, 126, 255)),
+                    _ => (rgba(116, 78, 46, 255), rgba(206, 170, 124, 255)),
+                };
+                sp.fill_rect(bx - 6, by - 2, 12, 4, bark);
+                sp.fill_rect(bx - 6, by - 2, 2, 4, ring);
             }
             1 => {
                 sp.fill_ellipse(bx as f32, by as f32, 5.0, 3.5, rgba(126, 134, 140, 255));
@@ -505,7 +537,25 @@ pub fn generate_colonist_frame(
                 let tk = ToolKind::from_u8(carry_kind - 2);
                 draw_tool_in_hand(&mut sp, tk, (bx - 2) as f32, (by + 3) as f32, 1.0, false, 0);
             }
-            _ => {}
+            8 => {
+                // Papas cosechadas
+                sp.fill_ellipse((bx - 2) as f32, by as f32, 3.6, 2.6, rgba(188, 142, 76, 255));
+                sp.fill_ellipse((bx + 2) as f32, (by - 1) as f32, 3.4, 2.5, rgba(212, 168, 96, 255));
+                sp.set(bx - 2, by, rgba(124, 86, 44, 255));
+                sp.set(bx + 2, by - 1, rgba(124, 86, 44, 255));
+            }
+            9 => {
+                // Zanahorias cosechadas
+                sp.fill_capsule((bx - 4) as f32, (by + 1) as f32, (bx + 2) as f32, (by - 2) as f32, 1.5, rgba(234, 118, 38, 255));
+                sp.fill_capsule((bx - 2) as f32, (by + 2) as f32, (bx + 3) as f32, (by - 1) as f32, 1.4, rgba(246, 146, 56, 255));
+                sp.fill_rect(bx + 2, by - 3, 3, 2, rgba(84, 152, 64, 255));
+            }
+            _ => {
+                // Manojo de palos recogidos de arbustos
+                sp.fill_capsule((bx - 5) as f32, (by + 1) as f32, (bx + 5) as f32, (by - 2) as f32, 0.9, rgba(126, 92, 56, 255));
+                sp.fill_capsule((bx - 5) as f32, (by - 1) as f32, (bx + 4) as f32, (by + 2) as f32, 0.9, rgba(154, 116, 72, 255));
+                sp.fill_capsule((bx - 3) as f32, (by + 2) as f32, (bx + 5) as f32, (by - 1) as f32, 0.8, rgba(102, 74, 44, 255));
+            }
         }
     }
 
@@ -912,35 +962,106 @@ pub fn generate_shrub_48(seed: u64, species: u8) -> Sprite {
     sp
 }
 
-/// Genera 3 tipos de Objetos / Recursos recolectables en 48x48 (Madera, Piedra mineral, Frutos)
-pub fn generate_resource_48(kind: u8) -> Sprite {
+/// Genera 4 variantes de troncos de madera por bioma en 48x48 (0=Roble, 1=Pino, 2=Sauce, 3=Palma)
+pub fn generate_wood_48(wood_idx: u8) -> Sprite {
     let mut sp = Sprite::new(48, 48);
     sp.fill_ellipse(24.0, 39.0, 12.0, 4.0, rgba(14, 18, 18, 90));
 
-    match kind % 3 {
-        0 => {
-            // Pila de troncos caídos
-            sp.fill_capsule(13.0, 35.0, 34.0, 33.0, 3.2, rgba(108, 72, 44, 255));
-            sp.fill_capsule(15.0, 30.0, 33.0, 29.0, 3.0, rgba(132, 92, 56, 255));
-            sp.fill_ellipse(14.0, 30.0, 2.5, 2.5, rgba(206, 174, 126, 255));
-            sp.fill_ellipse(13.0, 35.0, 2.5, 2.5, rgba(196, 162, 114, 255));
+    let (bark_dark, bark_light, ring_col, heart_col) = match wood_idx % 4 {
+        0 => (
+            // 0: Madera de Roble
+            rgba(104, 68, 40, 255),
+            rgba(136, 92, 54, 255),
+            rgba(206, 174, 126, 255),
+            rgba(164, 122, 76, 255),
+        ),
+        1 => (
+            // 1: Madera de Pino (corteza rojiza y corazón ámbar)
+            rgba(116, 62, 38, 255),
+            rgba(156, 86, 52, 255),
+            rgba(232, 198, 142, 255),
+            rgba(196, 148, 90, 255),
+        ),
+        2 => (
+            // 2: Madera de Sauce (corteza clara gris-oliva)
+            rgba(112, 114, 98, 255),
+            rgba(148, 150, 132, 255),
+            rgba(218, 218, 188, 255),
+            rgba(176, 178, 144, 255),
+        ),
+        _ => (
+            // 3: Madera de Palma (corteza anillada ocre cálido)
+            rgba(132, 92, 50, 255),
+            rgba(168, 122, 68, 255),
+            rgba(226, 192, 132, 255),
+            rgba(186, 142, 86, 255),
+        ),
+    };
+
+    sp.fill_capsule(13.0, 35.0, 34.0, 33.0, 3.2, bark_dark);
+    sp.fill_capsule(15.0, 30.0, 33.0, 29.0, 3.0, bark_light);
+    if wood_idx % 4 == 3 {
+        // Anillos característicos del tronco de palma
+        for x in (18..32).step_by(4) {
+            sp.fill_rect(x, 28, 1, 5, bark_dark);
         }
-        1 => {
-            // Afloramiento de piedra mineral
-            sp.fill_ellipse(22.0, 34.0, 10.0, 6.5, rgba(84, 92, 98, 255));
-            sp.fill_ellipse(28.0, 31.0, 7.0, 6.0, rgba(118, 128, 134, 255));
-            sp.fill_ellipse(25.0, 27.0, 5.0, 4.0, rgba(154, 166, 172, 255));
-            // Destello mineral
-            sp.fill_rect(26, 28, 2, 2, rgba(212, 226, 186, 255));
-        }
-        _ => {
-            // Cesta de frutos silvestres
-            sp.fill_ellipse(24.0, 34.0, 9.0, 5.5, rgba(156, 106, 56, 255));
-            sp.fill_ellipse(24.0, 31.0, 7.5, 3.5, rgba(196, 140, 78, 255));
-            sp.fill_rect(19, 28, 3, 3, rgba(214, 58, 66, 255));
-            sp.fill_rect(24, 27, 3, 3, rgba(232, 86, 74, 255));
-            sp.fill_rect(27, 29, 3, 3, rgba(196, 44, 58, 255));
-        }
+    }
+    sp.fill_ellipse(14.0, 30.0, 2.7, 2.7, ring_col);
+    sp.set(14, 30, heart_col);
+    sp.fill_ellipse(13.0, 35.0, 2.7, 2.7, ring_col);
+    sp.set(13, 35, heart_col);
+
+    sp.apply_outline(rgba(18, 20, 22, 225));
+    sp
+}
+
+/// Genera sprite 48x48 de Palos recogidos al cortar arbustos
+pub fn generate_sticks_48() -> Sprite {
+    let mut sp = Sprite::new(48, 48);
+    sp.fill_ellipse(24.0, 39.0, 11.5, 3.6, rgba(14, 18, 18, 85));
+
+    let stick_dark = rgba(98, 70, 42, 255);
+    let stick_mid = rgba(136, 98, 58, 255);
+    let stick_hi = rgba(168, 126, 78, 255);
+    let twig_leaf = rgba(96, 144, 68, 255);
+
+    // Varias ramas delgadas y ramitas cruzadas
+    sp.fill_capsule(12.0, 36.0, 35.0, 27.0, 1.35, stick_dark);
+    sp.fill_capsule(14.0, 30.0, 36.0, 34.0, 1.3, stick_mid);
+    sp.fill_capsule(13.0, 33.0, 33.0, 23.0, 1.25, stick_hi);
+    // Ramificaciones de palo
+    sp.fill_capsule(24.0, 28.0, 29.0, 21.0, 1.0, stick_mid);
+    sp.fill_capsule(21.0, 32.0, 16.0, 25.0, 1.0, stick_dark);
+    // Cuerda/brote sutil en el atado
+    sp.fill_rect(22, 29, 3, 4, rgba(182, 152, 98, 255));
+    sp.set(29, 20, twig_leaf);
+    sp.set(30, 21, twig_leaf);
+
+    sp.apply_outline(rgba(18, 20, 22, 225));
+    sp
+}
+
+/// Genera 3 tipos de Objetos / Recursos recolectables en 48x48 (Madera base, Piedra mineral, Frutos)
+pub fn generate_resource_48(kind: u8) -> Sprite {
+    if kind % 3 == 0 {
+        return generate_wood_48(0);
+    }
+    let mut sp = Sprite::new(48, 48);
+    sp.fill_ellipse(24.0, 39.0, 12.0, 4.0, rgba(14, 18, 18, 90));
+
+    if kind % 3 == 1 {
+        // Afloramiento de piedra mineral
+        sp.fill_ellipse(22.0, 34.0, 10.0, 6.5, rgba(84, 92, 98, 255));
+        sp.fill_ellipse(28.0, 31.0, 7.0, 6.0, rgba(118, 128, 134, 255));
+        sp.fill_ellipse(25.0, 27.0, 5.0, 4.0, rgba(154, 166, 172, 255));
+        sp.fill_rect(26, 28, 2, 2, rgba(212, 226, 186, 255));
+    } else {
+        // Cesta de frutos silvestres
+        sp.fill_ellipse(24.0, 34.0, 9.0, 5.5, rgba(156, 106, 56, 255));
+        sp.fill_ellipse(24.0, 31.0, 7.5, 3.5, rgba(196, 140, 78, 255));
+        sp.fill_rect(19, 28, 3, 3, rgba(214, 58, 66, 255));
+        sp.fill_rect(24, 27, 3, 3, rgba(232, 86, 74, 255));
+        sp.fill_rect(27, 29, 3, 3, rgba(196, 44, 58, 255));
     }
 
     sp.apply_outline(rgba(18, 20, 22, 225));
@@ -954,20 +1075,52 @@ pub fn generate_tool_48(kind: ToolKind) -> Sprite {
 
     let wood = rgba(128, 88, 52, 255);
     let wood_hi = rgba(164, 118, 72, 255);
-    let steel = rgba(172, 184, 194, 255);
-    let steel_hi = rgba(224, 234, 242, 255);
-    let steel_dark = rgba(102, 112, 120, 255);
+    let wood_dark = rgba(88, 58, 32, 255);
+    let steel = rgba(168, 182, 194, 255);
+    let steel_hi = rgba(228, 238, 246, 255);
+    let steel_dark = rgba(96, 108, 118, 255);
     let gold = rgba(218, 176, 78, 255);
 
     match kind {
         ToolKind::Shovel => {
-            // Pala inclinada con empuñadura en D y hoja curva
-            sp.fill_capsule(13.0, 35.0, 28.0, 20.0, 1.7, wood);
-            sp.fill_capsule(14.0, 34.0, 27.0, 21.0, 0.8, wood_hi);
-            sp.fill_rect(10, 33, 5, 4, wood);
-            sp.fill_ellipse(32.0, 17.0, 6.0, 5.0, steel);
-            sp.fill_ellipse(33.0, 15.5, 4.0, 3.0, steel_hi);
-            sp.fill_rect(29, 19, 3, 2, steel_dark);
+            // Pala mejorada: empuñadura en D definida, astil diagonal, casquillo metálico y hoja puntiaguda biselada
+            sp.fill_rect(9, 32, 6, 6, wood_dark);
+            sp.fill_rect(10, 33, 4, 4, rgba(0, 0, 0, 0));
+            sp.fill_capsule(10.0, 32.0, 14.0, 36.0, 1.3, wood);
+            sp.fill_capsule(9.0, 37.0, 12.0, 34.0, 1.2, wood_hi);
+            sp.fill_capsule(13.5, 34.5, 27.0, 21.0, 1.5, wood);
+            sp.fill_capsule(14.0, 34.0, 26.5, 21.5, 0.7, wood_hi);
+            // Casquillo de unión hierro-madera
+            sp.fill_capsule(25.5, 22.5, 28.0, 20.0, 1.9, steel_dark);
+            // Hoja puntiaguda en diagonal (eje u hacia arriba-derecha, v perpendicular)
+            let inv_sqrt2 = std::f32::consts::FRAC_1_SQRT_2;
+            for py in 9..26 {
+                for px in 23..40 {
+                    let dx = px as f32 - 27.5;
+                    let dy = py as f32 - 20.5;
+                    let u = (dx - dy) * inv_sqrt2;
+                    let v = (dx + dy) * inv_sqrt2;
+                    if (0.0..=13.2).contains(&u) {
+                        let hw = if u < 4.5 {
+                            4.8
+                        } else {
+                            4.8 * (1.0 - (u - 4.5) / 9.0)
+                        };
+                        if v.abs() <= hw {
+                            let col = if u < 1.4 {
+                                steel_dark // Hombro de apoyo para el pie
+                            } else if v < -0.6 {
+                                steel_hi
+                            } else if v > 1.4 || v.abs() > hw - 1.0 {
+                                steel_dark
+                            } else {
+                                steel
+                            };
+                            sp.set(px, py, col);
+                        }
+                    }
+                }
+            }
         }
         ToolKind::Pickaxe => {
             // Pico minero con doble punta curva
@@ -987,12 +1140,35 @@ pub fn generate_tool_48(kind: ToolKind) -> Sprite {
             sp.fill_capsule(19.5, 28.5, 36.0, 12.0, 1.0, steel_hi);
         }
         ToolKind::Axe => {
-            // Hacha de leñador con filo amplio
-            sp.fill_capsule(13.0, 36.0, 32.0, 17.0, 1.8, wood);
-            sp.fill_capsule(14.0, 35.0, 31.0, 18.0, 0.8, wood_hi);
-            sp.fill_ellipse(32.0, 21.0, 5.5, 6.5, steel);
-            sp.fill_rect(35, 16, 2, 10, steel_hi);
-            sp.fill_rect(27, 17, 4, 4, steel_dark);
+            // Hacha mejorada: mango con pomo curvo, ojo forjado y hoja acampanada con filo curvo brillante
+            sp.fill_capsule(11.0, 37.0, 30.0, 16.0, 1.65, wood);
+            sp.fill_capsule(12.0, 36.0, 29.0, 17.0, 0.75, wood_hi);
+            sp.fill_ellipse(11.0, 37.0, 2.4, 2.0, wood_dark);
+            // Ojo y contrapeso trasero del hacha
+            sp.fill_capsule(26.5, 14.5, 30.5, 18.5, 2.1, steel_dark);
+            // Hoja acampanada (cuello angosto en el ojo -> filo ancho curvo hacia abajo-derecha)
+            for py in 12..32 {
+                for px in 27..42 {
+                    let dx = px as f32 - 28.0;
+                    let dy = py as f32 - 17.0;
+                    let r = (dx * dx + dy * dy).sqrt();
+                    let ang = dy.atan2(dx);
+                    if (1.5..=12.2).contains(&r) && (-0.32..=1.08).contains(&ang) {
+                        // La hoja se estrecha cerca del cuello y se ensancha en creciente
+                        let edge_curve = 10.6 + ((ang - 0.35) * 1.4).cos() * 1.6;
+                        if r <= edge_curve {
+                            let col = if r >= edge_curve - 1.6 {
+                                steel_hi
+                            } else if r < 4.4 || ang < -0.15 || ang > 0.90 {
+                                steel_dark
+                            } else {
+                                steel
+                            };
+                            sp.set(px, py, col);
+                        }
+                    }
+                }
+            }
         }
         ToolKind::Hoe | ToolKind::None => {
             // Azada de labranza
@@ -1067,17 +1243,579 @@ pub fn generate_ore_vein_48(seed: u64, variant: u8) -> Sprite {
     sp
 }
 
+/// Genera 48x48 de cultivos cosechados en suelo/almacén: 0 = Papas, 1 = Zanahorias
+pub fn generate_crop_item_48(crop_code: u8) -> Sprite {
+    let mut sp = Sprite::new(48, 48);
+    sp.fill_ellipse(24.0, 39.0, 11.5, 4.0, rgba(14, 18, 18, 90));
+    if crop_code == 0 {
+        // Montón de papas doradas
+        sp.fill_ellipse(18.5, 34.0, 6.0, 4.2, rgba(164, 118, 62, 255));
+        sp.fill_ellipse(29.0, 34.5, 5.8, 4.0, rgba(182, 134, 72, 255));
+        sp.fill_ellipse(24.0, 29.5, 6.2, 4.4, rgba(206, 158, 88, 255));
+        sp.fill_ellipse(22.5, 28.0, 2.8, 1.8, rgba(228, 186, 114, 255));
+        for &(ox, oy) in &[(18, 34), (25, 30), (30, 34), (21, 29)] {
+            sp.set(ox, oy, rgba(108, 74, 38, 255));
+        }
+    } else {
+        // Manojo de zanahorias naranjas con hojas verdes
+        sp.fill_capsule(14.0, 35.0, 29.0, 27.0, 2.8, rgba(226, 102, 28, 255));
+        sp.fill_capsule(16.0, 37.0, 31.0, 31.0, 2.5, rgba(244, 128, 42, 255));
+        sp.fill_capsule(17.0, 31.0, 28.0, 24.0, 2.3, rgba(248, 148, 56, 255));
+        sp.fill_capsule(28.0, 26.0, 35.0, 20.0, 2.2, rgba(72, 138, 56, 255));
+        sp.fill_capsule(29.0, 29.0, 37.0, 25.0, 1.8, rgba(102, 174, 74, 255));
+    }
+    sp.apply_outline(rgba(18, 20, 22, 225));
+    sp
+}
+
+/// Genera loseta 64x64 de tierra labrada con surcos para zonas de cultivo
+pub fn generate_tilled_soil_64() -> Sprite {
+    let mut sp = Sprite::new(64, 64);
+    for y in 2..62 {
+        for x in 2..62 {
+            let furrow = ((y - 2) / 10) % 2;
+            let shade = ((y - 2) % 10) < 3;
+            let n = hash2d_f32(x, y, 731);
+            let col = if shade {
+                rgba(58, 40, 28, 235)
+            } else if furrow == 0 {
+                if n > 0.7 { rgba(86, 60, 40, 240) } else { rgba(74, 52, 35, 240) }
+            } else if n > 0.75 {
+                rgba(94, 66, 44, 240)
+            } else {
+                rgba(78, 55, 38, 240)
+            };
+            sp.set(x, y, col);
+        }
+    }
+    sp
+}
+
+/// Genera sprites 64x64 de cultivo en crecimiento (0=brotado, 1=creciendo, 2=maduro) para Papas (0) y Zanahorias (1)
+pub fn generate_crop_stage_64(crop_code: u8, stage: u8) -> Sprite {
+    let mut sp = Sprite::new(64, 64);
+    let rows = [14i32, 30, 46];
+    let cols = [15i32, 32, 49];
+
+    for &ry in &rows {
+        for &cx in &cols {
+            if crop_code == 0 {
+                // Papas
+                match stage {
+                    0 => {
+                        sp.fill_rect(cx - 1, ry - 2, 2, 3, rgba(84, 138, 58, 255));
+                        sp.set(cx - 2, ry - 2, rgba(118, 174, 78, 255));
+                        sp.set(cx + 1, ry - 3, rgba(118, 174, 78, 255));
+                    }
+                    1 => {
+                        sp.fill_ellipse(cx as f32, ry as f32, 5.5, 4.0, rgba(52, 98, 44, 255));
+                        sp.fill_ellipse((cx - 1) as f32, (ry - 2) as f32, 4.2, 3.0, rgba(90, 148, 66, 255));
+                    }
+                    _ => {
+                        sp.fill_ellipse(cx as f32, (ry - 1) as f32, 6.8, 5.0, rgba(48, 92, 42, 255));
+                        sp.fill_ellipse((cx - 1) as f32, (ry - 3) as f32, 5.0, 3.6, rgba(96, 158, 72, 255));
+                        // Florecillas y tubérculos asomando
+                        sp.fill_rect(cx - 2, ry - 5, 2, 2, rgba(242, 236, 198, 255));
+                        sp.fill_ellipse((cx + 3) as f32, (ry + 3) as f32, 2.5, 1.8, rgba(206, 158, 86, 255));
+                    }
+                }
+            } else {
+                // Zanahorias
+                match stage {
+                    0 => {
+                        sp.fill_rect(cx, ry - 3, 1, 4, rgba(96, 158, 66, 255));
+                        sp.set(cx - 1, ry - 2, rgba(122, 184, 82, 255));
+                    }
+                    1 => {
+                        sp.fill_capsule(cx as f32, ry as f32, (cx - 4) as f32, (ry - 6) as f32, 1.3, rgba(64, 126, 52, 255));
+                        sp.fill_capsule(cx as f32, ry as f32, (cx + 4) as f32, (ry - 6) as f32, 1.3, rgba(84, 152, 64, 255));
+                        sp.fill_capsule(cx as f32, ry as f32, cx as f32, (ry - 7) as f32, 1.3, rgba(108, 176, 76, 255));
+                    }
+                    _ => {
+                        // Corona naranja de zanahoria asomando + penacho frondoso
+                        sp.fill_ellipse(cx as f32, (ry + 1) as f32, 3.2, 2.4, rgba(238, 114, 34, 255));
+                        sp.fill_rect(cx - 1, ry, 2, 1, rgba(252, 158, 72, 255));
+                        sp.fill_capsule(cx as f32, (ry - 1) as f32, (cx - 5) as f32, (ry - 9) as f32, 1.5, rgba(64, 126, 52, 255));
+                        sp.fill_capsule(cx as f32, (ry - 1) as f32, (cx + 5) as f32, (ry - 9) as f32, 1.5, rgba(84, 152, 64, 255));
+                        sp.fill_capsule(cx as f32, (ry - 1) as f32, cx as f32, (ry - 10) as f32, 1.5, rgba(114, 184, 80, 255));
+                    }
+                }
+            }
+        }
+    }
+    sp
+}
+
+// Traza un tronco horizontal cilíndrico con curvatura 3D y tono configurable (corona iluminada vs cara frontal)
+fn draw_cylindrical_h_log(
+    sp: &mut Sprite,
+    x0: i32,
+    x1: i32,
+    y0: i32,
+    y1: i32,
+    cap_left: bool,
+    cap_right: bool,
+    lit_top: bool,
+    seed_off: i32,
+) {
+    let bark_deep = rgba(42, 26, 16, 255);
+    let bark_dark = if lit_top {
+        rgba(82, 54, 33, 255)
+    } else {
+        rgba(64, 41, 25, 255)
+    };
+    let bark_mid = if lit_top {
+        rgba(118, 81, 50, 255)
+    } else {
+        rgba(94, 62, 38, 255)
+    };
+    let bark_warm = if lit_top {
+        rgba(140, 99, 62, 255)
+    } else {
+        rgba(112, 76, 46, 255)
+    };
+    let bark_hi = if lit_top {
+        rgba(162, 118, 76, 255)
+    } else {
+        rgba(130, 90, 56, 255)
+    };
+    let moss = rgba(78, 108, 56, 255);
+    let cut_ring = rgba(214, 178, 126, 255);
+    let cut_outer = rgba(182, 142, 92, 255);
+    let cut_core = rgba(138, 96, 56, 255);
+
+    let h = (y1 - y0).max(1);
+    for y in y0..y1 {
+        let rel = y - y0;
+        let norm = (rel as f32 + 0.5) / h as f32;
+        for x in x0..x1 {
+            let wave = ((x * 5 + y * 11 + seed_off) % 19) == 0;
+            let groove = ((x + y * 7 + seed_off) % 13) == 0;
+            let moss_dot = lit_top && norm < 0.45 && ((x * 13 + y * 17 + seed_off) % 53) == 0;
+            let col = if rel == 0 || rel == h - 1 {
+                bark_deep
+            } else if norm < 0.16 {
+                bark_dark
+            } else if norm < 0.38 {
+                if groove {
+                    bark_warm
+                } else if moss_dot {
+                    moss
+                } else {
+                    bark_hi
+                }
+            } else if norm < 0.54 {
+                if wave { bark_mid } else { bark_warm }
+            } else if norm >= 0.78 {
+                bark_dark
+            } else if wave {
+                bark_dark
+            } else if groove {
+                bark_warm
+            } else {
+                bark_mid
+            };
+            sp.set(x, y, col);
+        }
+    }
+
+    // Nudo orgánico discreto alejado de costuras de loseta
+    if x1 - x0 >= 24 && h >= 10 {
+        let kx = (x0 + x1) / 2 + (seed_off % 5) - 2;
+        let ky = y0 + h / 2;
+        if kx > x0 + 6 && kx < x1 - 6 {
+            sp.fill_ellipse(kx as f32, ky as f32, 2.2, 1.6, bark_dark);
+            sp.set(kx, ky, bark_deep);
+        }
+    }
+
+    let ry = ((h as f32) * 0.42).max(2.6);
+    if cap_left && x1 - x0 >= 8 {
+        let cx = (x0 + 3) as f32;
+        let cy = (y0 as f32) + (h as f32) * 0.5;
+        sp.fill_ellipse(cx, cy, 2.8, ry + 0.5, bark_deep);
+        sp.fill_ellipse(cx, cy, 2.1, ry - 0.3, cut_outer);
+        sp.fill_ellipse(cx, cy, 1.3, (ry - 1.2).max(1.0), cut_ring);
+        sp.set(x0 + 3, y0 + h / 2, cut_core);
+    }
+    if cap_right && x1 - x0 >= 8 {
+        let cx = (x1 - 4) as f32;
+        let cy = (y0 as f32) + (h as f32) * 0.5;
+        sp.fill_ellipse(cx, cy, 2.8, ry + 0.5, bark_deep);
+        sp.fill_ellipse(cx, cy, 2.1, ry - 0.3, cut_outer);
+        sp.fill_ellipse(cx, cy, 1.3, (ry - 1.2).max(1.0), cut_ring);
+        sp.set(x1 - 4, y0 + h / 2, cut_core);
+    }
+}
+
+// Traza un tronco vertical cilíndrico con curvatura 3D real (diámetro ~13-14px acorde a los troncos E-O)
+fn draw_cylindrical_v_log(
+    sp: &mut Sprite,
+    x0: i32,
+    x1: i32,
+    y0: i32,
+    y1: i32,
+    cap_top: bool,
+    seed_off: i32,
+) {
+    let bark_deep = rgba(42, 26, 16, 255);
+    let bark_dark = rgba(76, 50, 31, 255);
+    let bark_mid = rgba(114, 78, 48, 255);
+    let bark_warm = rgba(138, 97, 60, 255);
+    let bark_hi = rgba(160, 116, 74, 255);
+    let moss = rgba(78, 108, 56, 255);
+    let cut_ring = rgba(214, 178, 126, 255);
+    let cut_outer = rgba(182, 142, 92, 255);
+    let cut_core = rgba(138, 96, 56, 255);
+
+    let w = (x1 - x0).max(1);
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let rel = x - x0;
+            let norm = (rel as f32 + 0.5) / w as f32;
+            let wave = ((x * 9 + y * 5 + seed_off) % 19) == 0;
+            let groove = ((x * 7 + y + seed_off) % 13) == 0;
+            let moss_dot = norm < 0.45 && ((x * 17 + y * 11 + seed_off) % 59) == 0;
+            let col = if rel == 0 || rel == w - 1 {
+                bark_deep
+            } else if norm < 0.16 {
+                bark_dark
+            } else if norm < 0.40 {
+                if groove {
+                    bark_warm
+                } else if moss_dot {
+                    moss
+                } else {
+                    bark_hi
+                }
+            } else if norm < 0.58 {
+                if wave { bark_mid } else { bark_warm }
+            } else if norm >= 0.80 {
+                bark_dark
+            } else if wave {
+                bark_dark
+            } else if groove {
+                bark_warm
+            } else {
+                bark_mid
+            };
+            sp.set(x, y, col);
+        }
+    }
+
+    // Nudo sutil en el centro del tramo
+    if y1 - y0 >= 24 && w >= 10 {
+        let kx = x0 + w / 2;
+        let ky = (y0 + y1) / 2 + (seed_off % 5) - 2;
+        if ky > y0 + 6 && ky < y1 - 6 {
+            sp.fill_ellipse(kx as f32, ky as f32, 1.7, 2.3, bark_dark);
+            sp.set(kx, ky, bark_deep);
+        }
+    }
+
+    if cap_top && y1 - y0 >= 10 {
+        let cx = (x0 as f32) + (w as f32) * 0.5;
+        let cy = (y0 + 3) as f32;
+        let rx = ((w as f32) * 0.40).max(2.8);
+        sp.fill_ellipse(cx, cy, rx + 0.4, 2.8, bark_deep);
+        sp.fill_ellipse(cx, cy, rx - 0.5, 2.1, cut_outer);
+        sp.fill_ellipse(cx, cy, (rx - 1.8).max(1.3), 1.3, cut_ring);
+        sp.set(x0 + w / 2, y0 + 3, cut_core);
+    }
+}
+
+// Dibuja los dos troncos frontales apilados (elevación 2.5D orientada al sur, más sombreada)
+fn draw_front_wall_logs(
+    sp: &mut Sprite,
+    x0: i32,
+    x1: i32,
+    cap_left: bool,
+    cap_right: bool,
+    seed_off: i32,
+) {
+    draw_cylindrical_h_log(sp, x0, x1, 36, 46, cap_left, cap_right, false, seed_off + 7);
+    draw_cylindrical_h_log(sp, x0, x1, 46, 56, cap_left, cap_right, false, seed_off + 19);
+    // Línea sutil de sombra bajo el borde de la corona superior
+    sp.fill_rect(x0, 35, x1 - x0, 2, rgba(42, 26, 16, 255));
+}
+
+// Dibuja la corona superior de troncos horizontales (vista 2.5D iluminada desde arriba)
+fn draw_top_crown_h(
+    sp: &mut Sprite,
+    x0: i32,
+    x1: i32,
+    cap_left: bool,
+    cap_right: bool,
+    seed_off: i32,
+) {
+    draw_cylindrical_h_log(sp, x0, x1, 10, 23, cap_left, cap_right, true, seed_off + 3);
+    draw_cylindrical_h_log(sp, x0, x1, 23, 36, cap_left, cap_right, true, seed_off + 11);
+}
+
+// Dibuja tres troncos verticales cilíndricos emparejados (ancho uniforme x=12..52, ~13px por tronco)
+fn draw_paired_v_trunks(sp: &mut Sprite, y0: i32, y1: i32, cap_top: bool, seed_off: i32) {
+    draw_cylindrical_v_log(sp, 12, 25, y0, y1, cap_top, seed_off + 5);
+    draw_cylindrical_v_log(sp, 25, 39, y0, y1, cap_top, seed_off + 13);
+    draw_cylindrical_v_log(sp, 39, 52, y0, y1, cap_top, seed_off + 23);
+}
+
+// Dibuja un encastre limpio de troncos en esquinas/cruces estrictamente dentro de x=12..52, y=10..36
+fn draw_corner_saddle_notch(
+    sp: &mut Sprite,
+    show_left_ends: bool,
+    show_right_ends: bool,
+    draw_bottom_crease: bool,
+) {
+    let bark_deep = rgba(42, 26, 16, 255);
+    let bark_mid = rgba(114, 78, 48, 255);
+    let cut_ring = rgba(214, 178, 126, 255);
+    let cut_outer = rgba(182, 142, 92, 255);
+    let cut_core = rgba(138, 96, 56, 255);
+
+    if draw_bottom_crease {
+        sp.fill_rect(12, 35, 40, 2, bark_deep);
+    }
+    if show_left_ends {
+        for &cy in &[16i32, 29i32] {
+            sp.fill_ellipse(15.0, cy as f32, 2.8, 4.4, bark_deep);
+            sp.fill_ellipse(15.0, cy as f32, 2.0, 3.4, cut_outer);
+            sp.fill_ellipse(15.0, cy as f32, 1.2, 2.0, cut_ring);
+            sp.set(15, cy, cut_core);
+        }
+    } else if show_right_ends {
+        for &cy in &[16i32, 29i32] {
+            sp.fill_ellipse(48.0, cy as f32, 2.8, 4.4, bark_deep);
+            sp.fill_ellipse(48.0, cy as f32, 2.0, 3.4, cut_outer);
+            sp.fill_ellipse(48.0, cy as f32, 1.2, 2.0, cut_ring);
+            sp.set(48, cy, cut_core);
+        }
+    } else {
+        // Clavija/amarre discreto en cruces centrales para mantener aspecto artesanal
+        sp.fill_rect(30, 12, 4, 22, bark_deep);
+        sp.fill_rect(31, 13, 2, 20, bark_mid);
+    }
+}
+
+fn apply_wall_outline_mask(sp: &mut Sprite, mask: u8) {
+    let has_n = (mask & 1) != 0;
+    let has_e = (mask & 2) != 0;
+    let has_s = (mask & 4) != 0;
+    let has_w = (mask & 8) != 0;
+    let copy = sp.pixels.clone();
+    let sw = sp.w;
+    let w = sw as i32;
+    let h = sp.h as i32;
+    let outline = rgba(22, 17, 14, 248);
+
+    let px_opaque = |cx: i32, cy: i32| -> bool {
+        copy[((cy as usize) * sw + (cx as usize)) * 4 + 3] > 200
+    };
+
+    // Usa el borde propio de la máscara para garantizar cero costuras y cero píxeles huérfanos entre losetas vecinas
+    let is_opaque = |x: i32, y: i32| -> bool {
+        if x < 0 {
+            return has_w && (0..h).contains(&y) && px_opaque(0, y);
+        }
+        if x >= w {
+            return has_e && (0..h).contains(&y) && px_opaque(w - 1, y);
+        }
+        if y < 0 {
+            return has_n && (0..w).contains(&x) && px_opaque(x, 0);
+        }
+        if y >= h {
+            return has_s && (0..w).contains(&x) && px_opaque(x, h - 1);
+        }
+        px_opaque(x, y)
+    };
+
+    for y in 0..h {
+        for x in 0..w {
+            if !is_opaque(x, y)
+                && (is_opaque(x - 1, y)
+                    || is_opaque(x + 1, y)
+                    || is_opaque(x, y - 1)
+                    || is_opaque(x, y + 1))
+            {
+                sp.set(x, y, outline);
+            }
+        }
+    }
+}
+
+/// Genera sprite 64x64 de pared de TRONCOS 2.5D sin procesar con auto-tiling exacto (`mask`: N=1, E=2, S=4, W=8)
+/// Todas las uniones comparten huella uniforme: brazos N/S en x=12..52 y brazos E/O en y=10..56.
+pub fn generate_wood_wall_64(mask: u8) -> Sprite {
+    let mut sp = Sprite::new(64, 64);
+    let has_n = (mask & 1) != 0;
+    let has_e = (mask & 2) != 0;
+    let has_s = (mask & 4) != 0;
+    let has_w = (mask & 8) != 0;
+
+    // 1. Sombra de contacto en suelo coherente con la geometría 2.5D
+    let shadow = rgba(14, 16, 16, 102);
+    let sx0 = if has_w { 0 } else { 11 };
+    let sx1 = if has_e { 64 } else { 53 };
+    if !has_s {
+        sp.fill_rect(sx0, 56, sx1 - sx0, 5, shadow);
+    } else {
+        if has_w {
+            sp.fill_rect(0, 56, 12, 5, shadow);
+        }
+        if has_e {
+            sp.fill_rect(52, 56, 12, 5, shadow);
+        }
+        sp.fill_rect(9, 36, 3, 28, rgba(14, 16, 16, 68));
+        sp.fill_rect(52, 36, 3, 28, rgba(14, 16, 16, 68));
+    }
+
+    // 2. Alas laterales E/O: mantienen exactamente y=10..56 en los bordes de loseta x=0 y x=63
+    if has_w {
+        draw_top_crown_h(&mut sp, 0, 14, false, false, 1);
+        draw_front_wall_logs(&mut sp, 0, 14, false, false, 2);
+    }
+    if has_e {
+        draw_top_crown_h(&mut sp, 50, 64, false, false, 3);
+        draw_front_wall_logs(&mut sp, 50, 64, false, false, 4);
+    }
+
+    // 3. Tramo norte (x=12..52, y=0..36) cuando hay vecino arriba
+    if has_n {
+        draw_paired_v_trunks(&mut sp, 0, 36, false, 7);
+    }
+
+    // 4. Núcleo central x=12..52, y=10..56 (y bajada al sur x=12..52, y=36..64 si has_s)
+    if has_s {
+        if has_e || has_w {
+            // Esquina o T hacia el sur: tramos verticales bajan desde el nudo sin corte horizontal brusco
+            let cx0 = if has_w { 0 } else { 12 };
+            let cx1 = if has_e { 64 } else { 52 };
+            draw_paired_v_trunks(&mut sp, if has_n { 0 } else { 10 }, 64, false, 15);
+            if !has_n {
+                // Corona superior horizontal sobre la esquina E+S, S+W o T superior E+S+W
+                draw_top_crown_h(&mut sp, cx0, cx1, !has_w, !has_e, 11);
+                if has_e && !has_w {
+                    // Continuar sutilmente el tronco vertical izquierdo hasta la parte superior del codo
+                    draw_cylindrical_v_log(&mut sp, 12, 25, 22, 64, false, 9);
+                    draw_corner_saddle_notch(&mut sp, true, false, false);
+                } else if has_w && !has_e {
+                    draw_cylindrical_v_log(&mut sp, 39, 52, 22, 64, false, 19);
+                    draw_corner_saddle_notch(&mut sp, false, true, false);
+                } else {
+                    draw_corner_saddle_notch(&mut sp, false, false, false);
+                }
+            } else {
+                // Cruce (+) o T lateral: los tres troncos verticales cruzan limpios con bisel suave en las alas E/O
+                draw_corner_saddle_notch(&mut sp, !has_w, !has_e, false);
+            }
+        } else {
+            // Empalizada vertical pura (N+S o extremo superior S)
+            let vy0 = if has_n { 0 } else { 10 };
+            draw_paired_v_trunks(&mut sp, vy0, 64, !has_n, 23);
+            if has_n {
+                // Amarre rústico de cuerda vegetal en tramos rectos N-S
+                sp.fill_rect(12, 30, 40, 4, rgba(58, 40, 24, 255));
+                sp.fill_rect(13, 31, 38, 2, rgba(146, 120, 78, 255));
+            }
+        }
+    } else {
+        // Sin vecino al sur: muestra siempre la elevación 2.5D de dos troncos horizontales al frente (y=36..56)
+        let cx0 = if has_w { 0 } else { 12 };
+        let cx1 = if has_e { 64 } else { 52 };
+        if !has_n {
+            // Tramo recto E-O, extremo izquierdo/derecho o pilar aislado
+            draw_top_crown_h(&mut sp, cx0, cx1, !has_w, !has_e, 29);
+            draw_front_wall_logs(&mut sp, cx0, cx1, !has_w, !has_e, 31);
+            if has_e && has_w {
+                // Amarre rústico vertical en tramos rectos E-O
+                sp.fill_rect(30, 10, 4, 46, rgba(58, 40, 24, 255));
+                sp.fill_rect(31, 11, 2, 44, rgba(146, 120, 78, 255));
+            }
+        } else if !has_e && !has_w {
+            // Remate inferior de muro vertical (solo N): troncos verticales aterrizan en base de tronco frontal
+            draw_paired_v_trunks(&mut sp, 0, 36, false, 7);
+            draw_front_wall_logs(&mut sp, 12, 52, true, true, 37);
+        } else {
+            // Esquina inferior (N+E, N+W) o T inferior (N+E+W): base frontal continua sin costuras
+            draw_front_wall_logs(&mut sp, cx0, cx1, !has_w, !has_e, 41);
+            draw_paired_v_trunks(&mut sp, 0, 36, false, 7);
+            draw_corner_saddle_notch(&mut sp, !has_w, !has_e, true);
+        }
+    }
+
+    apply_wall_outline_mask(&mut sp, mask);
+    sp
+}
+
+/// Genera sprite 64x64 de plano (blueprint) translúcido conectado alineado 1:1 con el muro 2.5D
+pub fn generate_wall_blueprint_64(mask: u8) -> Sprite {
+    let mut sp = Sprite::new(64, 64);
+    let has_n = (mask & 1) != 0;
+    let has_e = (mask & 2) != 0;
+    let has_s = (mask & 4) != 0;
+    let has_w = (mask & 8) != 0;
+
+    let fill = rgba(212, 166, 86, 62);
+    let line = rgba(242, 202, 118, 225);
+
+    sp.fill_rect(12, 10, 40, 46, fill);
+    if has_n {
+        sp.fill_rect(12, 0, 40, 10, fill);
+        sp.fill_rect(12, 0, 2, 10, line);
+        sp.fill_rect(50, 0, 2, 10, line);
+    } else {
+        for x in (12..52).step_by(6) {
+            sp.fill_rect(x, 10, 4, 2, line);
+        }
+    }
+    if has_s {
+        sp.fill_rect(12, 56, 40, 8, fill);
+        sp.fill_rect(12, 56, 2, 8, line);
+        sp.fill_rect(50, 56, 2, 8, line);
+    } else {
+        for x in (12..52).step_by(6) {
+            sp.fill_rect(x, 54, 4, 2, line);
+        }
+    }
+    if has_w {
+        sp.fill_rect(0, 10, 12, 46, fill);
+        sp.fill_rect(0, 10, 12, 2, line);
+        sp.fill_rect(0, 54, 12, 2, line);
+    } else {
+        for y in (10..56).step_by(6) {
+            sp.fill_rect(12, y, 2, 4, line);
+        }
+    }
+    if has_e {
+        sp.fill_rect(52, 10, 12, 46, fill);
+        sp.fill_rect(52, 10, 12, 2, line);
+        sp.fill_rect(52, 54, 12, 2, line);
+    } else {
+        for y in (10..56).step_by(6) {
+            sp.fill_rect(50, y, 2, 4, line);
+        }
+    }
+    sp
+}
+
 /// Banco completo de texturas y sprites generados por semilla en Rust
 pub struct PixelAtlas {
-    pub earth: Vec<Sprite>,     // 4 x 64x64
-    pub stone: Vec<Sprite>,     // 4 x 64x64
-    pub sea: Vec<Sprite>,       // 4 x 64x64
-    pub trees: Vec<Sprite>,     // 4 x 64x64 (especies)
-    pub refuge: Vec<Sprite>,    // 2 x 64x64 (frames)
-    pub shrubs: Vec<Sprite>,    // 3 x 48x48 (especies)
-    pub resources: Vec<Sprite>, // 3 x 48x48 (Madera, Piedra, Frutos)
-    pub ores: Vec<Sprite>,      // 3 x 48x48 (Menas de roca minables)
-    pub tools: Vec<Sprite>,     // 5 x 48x48 (Pala, Pico, Espada, Hacha, Azada)
+    pub earth: Vec<Sprite>,           // 4 x 64x64
+    pub stone: Vec<Sprite>,           // 4 x 64x64
+    pub sea: Vec<Sprite>,             // 4 x 64x64
+    pub trees: Vec<Sprite>,           // 4 x 64x64 (Roble, Pino, Sauce, Palma)
+    pub refuge: Vec<Sprite>,          // 2 x 64x64 (frames)
+    pub shrubs: Vec<Sprite>,          // 3 x 48x48 (especies)
+    pub resources: Vec<Sprite>,       // 3 x 48x48 (Madera base, Piedra, Frutos)
+    pub wood_items: Vec<Sprite>,      // 4 x 48x48 (Roble, Pino, Sauce, Palma)
+    pub stick_item: Sprite,           // 48x48 (Palos de arbusto)
+    pub crop_items: Vec<Sprite>,      // 2 x 48x48 (Papas, Zanahorias)
+    pub ores: Vec<Sprite>,            // 3 x 48x48 (Menas de roca minables)
+    pub tools: Vec<Sprite>,           // 5 x 48x48 (Pala, Pico, Espada, Hacha, Azada)
+    pub tilled_soil: Sprite,          // 64x64 tierra labrada
+    pub crop_potato: Vec<Sprite>,     // 3 x 64x64 etapas papa
+    pub crop_carrot: Vec<Sprite>,     // 3 x 64x64 etapas zanahoria
+    pub wall_wood: Vec<Sprite>,       // 16 x 64x64 auto-tiling de pared de troncos (mascara NESW)
+    pub wall_blueprint: Vec<Sprite>,  // 16 x 64x64 planos conectados de pared
 }
 
 impl PixelAtlas {
@@ -1090,6 +1828,9 @@ impl PixelAtlas {
             refuge: (0..2).map(generate_refuge_64).collect(),
             shrubs: (0..3).map(|s| generate_shrub_48(seed, s)).collect(),
             resources: (0..3).map(generate_resource_48).collect(),
+            wood_items: (0..4).map(generate_wood_48).collect(),
+            stick_item: generate_sticks_48(),
+            crop_items: (0..2).map(generate_crop_item_48).collect(),
             ores: (0..3).map(|v| generate_ore_vein_48(seed, v)).collect(),
             tools: vec![
                 generate_tool_48(ToolKind::Shovel),
@@ -1098,6 +1839,11 @@ impl PixelAtlas {
                 generate_tool_48(ToolKind::Axe),
                 generate_tool_48(ToolKind::Hoe),
             ],
+            tilled_soil: generate_tilled_soil_64(),
+            crop_potato: (0..3).map(|st| generate_crop_stage_64(0, st)).collect(),
+            crop_carrot: (0..3).map(|st| generate_crop_stage_64(1, st)).collect(),
+            wall_wood: (0..16).map(generate_wood_wall_64).collect(),
+            wall_blueprint: (0..16).map(generate_wall_blueprint_64).collect(),
         }
     }
 }
@@ -1115,10 +1861,21 @@ mod tests {
         assert_eq!(atlas.sea[0].w, 64);
         assert_eq!(atlas.trees[0].w, 64);
         assert_eq!(atlas.refuge[0].w, 64);
+        assert_eq!(atlas.wall_wood.len(), 16);
+        assert_eq!(atlas.wall_wood[0].w, 64);
+        assert_eq!(atlas.wall_blueprint.len(), 16);
+        assert_eq!(atlas.tilled_soil.w, 64);
+        assert_eq!(atlas.crop_potato.len(), 3);
+        assert_eq!(atlas.crop_carrot.len(), 3);
 
         assert_eq!(atlas.shrubs[0].w, 48);
         assert_eq!(atlas.shrubs[0].h, 48);
         assert_eq!(atlas.resources[0].w, 48);
+        assert_eq!(atlas.wood_items.len(), 4);
+        assert_eq!(atlas.wood_items[3].w, 48);
+        assert_eq!(atlas.stick_item.w, 48);
+        assert_eq!(atlas.crop_items.len(), 2);
+        assert_eq!(atlas.crop_items[0].w, 48);
         assert_eq!(atlas.ores.len(), 3);
         assert_eq!(atlas.ores[0].w, 48);
         assert_eq!(atlas.ores[0].h, 48);
@@ -1126,11 +1883,25 @@ mod tests {
         assert_eq!(atlas.tools[0].w, 48);
         assert_eq!(atlas.tools[4].h, 48);
 
+        // Validar unión continua de paredes de troncos hacia Este-Oeste y Norte-Sur
+        let wall_ew = &atlas.wall_wood[0b0010 | 0b1000];
+        let edge_left_alpha = wall_ew.get(0, 30)[3];
+        let edge_right_alpha = wall_ew.get(63, 30)[3];
+        assert_eq!(edge_left_alpha, 255);
+        assert_eq!(edge_right_alpha, 255);
+
+        let wall_ns = &atlas.wall_wood[0b0001 | 0b0100];
+        assert_eq!(wall_ns.get(32, 0)[3], 255);
+        assert_eq!(wall_ns.get(32, 63)[3], 255);
+
         let app = ColonistAppearance::from_seed(77);
         let col = generate_colonist_frame(&app, ColonistAnim::Work, 1, 1, 0, ToolKind::Pickaxe);
         assert_eq!(col.w, 48);
         assert_eq!(col.h, 48);
-        // Asegura que hay píxeles opacos dibujados
         assert!(col.pixels.chunks_exact(4).any(|px| px[3] == 255));
+
+        let sleeping = generate_colonist_frame(&app, ColonistAnim::Sleep, 0, 0, 0, ToolKind::None);
+        assert_eq!(sleeping.w, 48);
+        assert!(sleeping.pixels.chunks_exact(4).any(|px| px[3] == 255));
     }
 }

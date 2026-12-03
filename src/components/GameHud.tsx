@@ -1,6 +1,6 @@
 // GameHud.tsx — HUD perimetral para colonia autónoma estilo RimWorld (sin control de movimiento de colonos).
-// Muestra reservas almacenadas, bioma y tamaño del mapa, inspector cerrable de colono (con hasta 5 profesiones
-// y puntos de nivel) y herramientas para definir zonas de almacén o designar tala y minado de menas.
+// Muestra reservas almacenadas (incluyendo papas/zanahorias), órdenes de paredes de madera, cultivos,
+// inspector cerrable de colono y zona de cultivo, y pinceles de diseño en el mapa.
 
 import {
   ArrowDown,
@@ -8,6 +8,7 @@ import {
   ArrowRight,
   ArrowUp,
   Axe,
+  BrickWall,
   ChevronRight,
   Eraser,
   FileCode2,
@@ -16,7 +17,9 @@ import {
   Layers,
   Pause,
   Pickaxe,
+  Scissors,
   Shuffle,
+  Sprout,
   Volume2,
   VolumeX,
   X,
@@ -25,19 +28,25 @@ import {
 } from 'lucide-react';
 import {
   ALL_PROFESSIONS,
+  CROP_OPTIONS,
   ColonyHudSnapshot,
+  CropKindCode,
+  WOOD_WALL_COST,
   ZoneBrushMode,
   canToggleProfession,
   formatDayPhaseLabel,
 } from '../engine/gameState';
-import { IconBerry, IconColonist, IconStone, IconWood } from './GameIcons';
+import { IconBerry, IconColonist, IconSticks, IconStone, IconWood } from './GameIcons';
 
 interface GameHudProps {
   hud: ColonyHudSnapshot;
   speed: 1 | 2;
   muted: boolean;
   zoneBrush: ZoneBrushMode;
+  selectedCrop: CropKindCode;
   onChangeZoneBrush: (mode: ZoneBrushMode) => void;
+  onChangeSelectedCrop: (crop: CropKindCode) => void;
+  onSelectFarmCrop: (tileIdx: number, crop: CropKindCode) => void;
   onRandomStorageZone: () => void;
   onCloseInspector: () => void;
   onToggleProfession: (colonistId: number, profCode: number) => void;
@@ -56,7 +65,10 @@ export function GameHud({
   speed,
   muted,
   zoneBrush,
+  selectedCrop,
   onChangeZoneBrush,
+  onChangeSelectedCrop,
+  onSelectFarmCrop,
   onRandomStorageZone,
   onCloseInspector,
   onToggleProfession,
@@ -70,55 +82,94 @@ export function GameHud({
   onPause,
 }: GameHudProps) {
   const dayPhase = formatDayPhaseLabel(hud.timeOfDay);
+  const hasOrders =
+    hud.designatedTrees > 0 ||
+    hud.designatedOres > 0 ||
+    hud.designatedShrubs > 0 ||
+    hud.wallBlueprints > 0 ||
+    hud.farmCells > 0;
 
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-2 sm:p-3.5">
       {/* FILA SUPERIOR: Colonia, Bioma y Almacén (izquierda) + Herramientas del motor (derecha) */}
       <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-1.5 sm:gap-2">
-        <div className="engine-panel rounded-lg px-2.5 sm:px-3 py-1.5 flex items-center gap-2.5 sm:gap-3.5 pointer-events-auto max-w-full">
-          <div className="hidden md:flex flex-col pr-3 border-r border-[#35423d] leading-tight">
-            <span className="font-display text-xs font-bold text-[#f0eadb] truncate max-w-[210px]">
+        <div className="engine-panel rounded-lg px-2.5 sm:px-3 py-1.5 flex items-center gap-2 sm:gap-3 pointer-events-auto max-w-full min-w-0">
+          <div className="hidden lg:flex flex-col pr-3 border-r border-[#35423d] leading-tight shrink-0">
+            <span className="font-display text-xs font-bold text-[#f0eadb] truncate max-w-[180px]">
               {hud.colonyName}
             </span>
-            <span className="font-mono-num text-[10px] text-[#98a898] truncate max-w-[260px]">
-              {hud.biomeName} · {hud.gridW}×{hud.gridH} · C{hud.cycle} {dayPhase}
+            <span
+              data-testid="camera-biome-label"
+              className="font-mono-num text-[10px] text-[#98a898] truncate max-w-[230px]"
+            >
+              {hud.cameraBiome || hud.biomeName} · {hud.gridW}×{hud.gridH} · C{hud.cycle} {dayPhase}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5" title="Madera en almacén">
+          <div
+            className="flex items-center gap-1 sm:gap-1.5 shrink-0"
+            title={`Madera total: ${Math.round(hud.wood)} (Roble: ${Math.round(hud.woodOak)}, Pino: ${Math.round(hud.woodPine)}, Sauce: ${Math.round(hud.woodWillow)}, Palma: ${Math.round(hud.woodPalm)})`}
+          >
             <IconWood />
             <span className="font-mono-num text-xs sm:text-sm font-bold text-[#e5b869]">
               {Math.round(hud.wood)}
             </span>
           </div>
-          <div className="flex items-center gap-1.5" title="Piedra en almacén">
+          <div
+            className="flex items-center gap-1 sm:gap-1.5 shrink-0"
+            title="Palos obtenidos de arbustos en almacén"
+          >
+            <IconSticks />
+            <span
+              data-testid="hud-sticks-count"
+              className="font-mono-num text-xs sm:text-sm font-bold text-[#d4a66a]"
+            >
+              {Math.round(hud.sticks)}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0" title="Piedra en almacén">
             <IconStone />
             <span className="font-mono-num text-xs sm:text-sm font-bold text-[#c9d2d4]">
               {Math.round(hud.stone)}
             </span>
           </div>
-          <div className="flex items-center gap-1.5" title="Bayas en almacén">
+          <div
+            className="flex items-center gap-1 sm:gap-1.5 shrink-0"
+            title={`Alimento total en almacén (Papas: ${Math.round(hud.potatoes)}, Zanahorias: ${Math.round(hud.carrots)})`}
+          >
             <IconBerry />
             <span className="font-mono-num text-xs sm:text-sm font-bold text-[#ea7a72]">
               {Math.round(hud.food)}
             </span>
           </div>
+          {(hud.potatoes > 0 || hud.carrots > 0 || hud.farmCells > 0) && (
+            <div
+              className="hidden sm:flex items-center gap-1.5 text-[11px] font-mono-num text-[#b8c4b4] shrink-0"
+              title="Papas y Zanahorias almacenadas"
+            >
+              <span className="text-[#8bc27a]">P:{Math.round(hud.potatoes)}</span>
+              <span className="text-[#e59246]">Z:{Math.round(hud.carrots)}</span>
+            </div>
+          )}
 
-          <div className="hidden sm:flex items-center gap-1.5 border-l border-[#35423d] pl-3 whitespace-nowrap" title="Colonos autónomos">
+          <div
+            className="hidden sm:flex items-center gap-1.5 border-l border-[#35423d] pl-2.5 whitespace-nowrap shrink-0"
+            title="Colonos autónomos"
+          >
             <IconColonist />
             <span className="font-mono-num text-xs sm:text-sm font-bold text-[#e8e3d5]">
               {hud.colonists}
             </span>
           </div>
-          <div className="hidden lg:flex items-center gap-2 border-l border-[#35423d] pl-3 text-[11px] font-mono-num text-[#a5b3a3] whitespace-nowrap">
+          <div className="hidden xl:flex items-center gap-2 border-l border-[#35423d] pl-3 text-[11px] font-mono-num text-[#a5b3a3] whitespace-nowrap shrink-0">
             <span>Almacén {hud.storedItems}</span>
             <span>·</span>
             <span>Piso {hud.looseItems}</span>
-            {(hud.designatedTrees > 0 || hud.designatedOres > 0) && (
+            {hasOrders && (
               <>
                 <span>·</span>
                 <span className="text-[#e5b869]">
-                  Órdenes: {hud.designatedTrees}T / {hud.designatedOres}M
+                  {hud.designatedTrees}T/{hud.designatedOres}M/{hud.designatedShrubs}A · {hud.wallBlueprints}P/{hud.builtWalls}Muros · {hud.farmCells}C
                 </span>
               </>
             )}
@@ -126,7 +177,7 @@ export function GameHud({
         </div>
 
         {/* Controles del motor */}
-        <div className="engine-panel rounded-lg p-1 flex flex-wrap items-center gap-0.5 sm:gap-1 pointer-events-auto max-w-full">
+        <div className="engine-panel rounded-lg p-1 flex flex-wrap items-center gap-0.5 sm:gap-1 pointer-events-auto max-w-full shrink-0">
           <button
             type="button"
             onClick={onToggleSpeed}
@@ -195,9 +246,9 @@ export function GameHud({
         </div>
       </div>
 
-      {/* FILA INFERIOR: Inspector cerrable (solo cuando se selecciona un colono) + Órdenes/Zonas (izq) y Cruceta cámara (der) */}
+      {/* FILA INFERIOR: Inspectores cerrables + Órdenes/Zonas/Construcción/Cultivos (izq) y Cruceta cámara (der) */}
       <div className="flex items-end justify-between gap-1.5 sm:gap-2">
-        <div className="engine-panel rounded-lg px-2.5 sm:px-3 py-2 flex flex-col gap-2 pointer-events-auto max-w-[calc(100vw-134px)] sm:max-w-2xl max-h-[calc(100dvh-96px)] overflow-y-auto">
+        <div className="engine-panel rounded-lg px-2.5 sm:px-3 py-2 flex flex-col gap-2 pointer-events-auto max-w-[calc(100vw-134px)] sm:max-w-3xl max-h-[calc(100dvh-96px)] overflow-y-auto">
           {hud.selected && (
             <div
               data-testid="colonist-inspector"
@@ -325,7 +376,89 @@ export function GameHud({
             </div>
           )}
 
-          {/* Barra de Zonas y Designaciones (Almacén, Talar, Minar menas, Borrar) */}
+          {/* Inspector de Zona de Cultivo seleccionada: permite cambiar entre Papas y Zanahorias */}
+          {hud.selectedFarm && (
+            <div
+              data-testid="farm-inspector"
+              className="flex flex-col gap-1.5 pb-2 border-b border-[#35423d]"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Sprout className="w-4 h-4 text-[#8bc27a] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#f0eadb] truncate">
+                      Zona de Cultivo · {hud.selectedFarm.cropName}
+                    </div>
+                    <div className="text-[11px] text-[#a8c28c] font-mono-num truncate">
+                      {hud.selectedFarm.stageName} ({hud.selectedFarm.growthPct}%) · {hud.selectedFarm.zoneCells} parcela(s)
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onCloseInspector}
+                  aria-label="Cerrar inspector de cultivo"
+                  className="engine-btn rounded p-1.5 cursor-pointer min-h-[28px] min-w-[28px] flex items-center justify-center shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="text-[#98a898]">Cultivar en esta zona:</span>
+                {CROP_OPTIONS.map((crop) => {
+                  const isActive = hud.selectedFarm!.cropCode === crop.code;
+                  return (
+                    <button
+                      key={crop.code}
+                      type="button"
+                      onClick={() => onSelectFarmCrop(hud.selectedFarm!.tileIdx, crop.code)}
+                      aria-pressed={isActive}
+                      className={`rounded px-2 py-1 text-xs font-semibold border transition cursor-pointer ${
+                        isActive
+                          ? 'bg-[#2a382e] border-[#8bc27a] text-[#f0eadb]'
+                          : 'engine-btn'
+                      }`}
+                    >
+                      {crop.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Selector de semilla cuando está activo el pincel Cultivo */}
+          {zoneBrush === 'add_farm' && (
+            <div
+              data-testid="farm-crop-picker"
+              className="flex flex-wrap items-center gap-1.5 pb-1.5 border-b border-[#35423d] text-[11px]"
+            >
+              <span className="text-[#a8c28c] font-semibold">Semilla a plantar:</span>
+              {CROP_OPTIONS.map((crop) => {
+                const active = selectedCrop === crop.code;
+                return (
+                  <button
+                    key={crop.code}
+                    type="button"
+                    data-testid={crop.code === 0 ? 'crop-select-potato' : 'crop-select-carrot'}
+                    onClick={() => onChangeSelectedCrop(crop.code)}
+                    aria-pressed={active}
+                    className={`rounded px-2.5 py-1 text-xs font-semibold border transition cursor-pointer ${
+                      active
+                        ? crop.code === 0
+                          ? 'bg-[#5a843d] text-[#f4f1e6] border-[#9fd474]'
+                          : 'bg-[#b46428] text-[#fff6ea] border-[#f0a558]'
+                        : 'engine-btn'
+                    }`}
+                  >
+                    {crop.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Barra de Zonas, Paredes, Cultivos y Designaciones */}
           <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
             <button
               type="button"
@@ -339,6 +472,36 @@ export function GameHud({
             >
               <Layers className="w-3.5 h-3.5" />
               <span>+ Almacén</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onChangeZoneBrush(zoneBrush === 'build_wall' ? 'inspect' : 'build_wall')}
+              aria-pressed={zoneBrush === 'build_wall'}
+              title={`Construir pared de madera (${WOOD_WALL_COST} de madera por loseta)`}
+              className={`rounded px-2 sm:px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer min-h-[34px] whitespace-nowrap border transition ${
+                zoneBrush === 'build_wall'
+                  ? 'bg-[#9b6536] text-[#faf3e6] border-[#dfb07c]'
+                  : 'engine-btn'
+              }`}
+            >
+              <BrickWall className="w-3.5 h-3.5" />
+              <span>Pared ({WOOD_WALL_COST}M)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onChangeZoneBrush(zoneBrush === 'add_farm' ? 'inspect' : 'add_farm')}
+              aria-pressed={zoneBrush === 'add_farm'}
+              title="Crear zona de cultivo y elegir qué sembrar (Papas o Zanahorias)"
+              className={`rounded px-2 sm:px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer min-h-[34px] whitespace-nowrap border transition ${
+                zoneBrush === 'add_farm'
+                  ? 'bg-[#5a843d] text-[#f4f1e6] border-[#9fd474]'
+                  : 'engine-btn'
+              }`}
+            >
+              <Sprout className="w-3.5 h-3.5" />
+              <span>Cultivo</span>
             </button>
 
             <button
@@ -377,9 +540,26 @@ export function GameHud({
 
             <button
               type="button"
+              onClick={() =>
+                onChangeZoneBrush(zoneBrush === 'designate_cut' ? 'inspect' : 'designate_cut')
+              }
+              aria-pressed={zoneBrush === 'designate_cut'}
+              title="Designar arbustos en el mapa para cortar y obtener Palos"
+              className={`rounded px-2 sm:px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer min-h-[34px] whitespace-nowrap border transition ${
+                zoneBrush === 'designate_cut'
+                  ? 'bg-[#4e7a48] text-[#f3f5ea] border-[#96cf86]'
+                  : 'engine-btn'
+              }`}
+            >
+              <Scissors className="w-3.5 h-3.5" />
+              <span>Cortar</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => onChangeZoneBrush(zoneBrush === 'remove_zone' ? 'inspect' : 'remove_zone')}
               aria-pressed={zoneBrush === 'remove_zone'}
-              title="Borrar zonas de almacén o desmarcar órdenes"
+              title="Borrar zonas de almacén, cultivo, paredes o desmarcar órdenes"
               className={`rounded px-2 sm:px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer min-h-[34px] whitespace-nowrap border transition ${
                 zoneBrush === 'remove_zone'
                   ? 'bg-[#9b3d3d] text-[#f5ecea] border-[#ea7a72]'
@@ -397,7 +577,7 @@ export function GameHud({
               className="engine-btn rounded px-2 sm:px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer min-h-[34px] whitespace-nowrap"
             >
               <Shuffle className="w-3.5 h-3.5 text-[#e5b869]" />
-              <span>Zona aleatoria</span>
+              <span className="hidden sm:inline">Zona aleatoria</span>
             </button>
           </div>
         </div>

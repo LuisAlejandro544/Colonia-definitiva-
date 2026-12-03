@@ -12,30 +12,30 @@
 │   │   ├── lua_bridge.c          # Helpers C para registrar colony.* y ejecutar pcall desde Rust
 │   │   └── wasm_libc.c           # Asignador (delega a Rust) y stubs seguros de stdio/time/math
 │   └── src/
-│       ├── lib.rs                # Bindings wasm-bindgen (ColonyEngine: setup_colony, zonas, designaciones, profesiones, HUD JSON)
+│       ├── lib.rs                # Bindings wasm-bindgen (ColonyEngine: setup_colony, zonas, paredes, cultivos, profesiones, HUD JSON)
 │       ├── noise.rs              # SplitMix64, hash2d, fbm_2d y ruido toroidal tiled_fbm_2d
-│       ├── pixel_art.rs          # Sprites 64x64 y 48x48 (humanos, 3 menas de roca, 5 herramientas y carga en mano)
-│       ├── world.rs              # Mapas 32..88, 6 biomas estilo RimWorld, 7 profesiones (máx. 5/XP), zonas, FloorItem y render Y-sort
-│       ├── lua_vm.rs             # VM Lua 5.5.1 embebida y API autónoma colony.* (órdenes designadas y profesiones)
-│       └── png_export.rs         # Codificador PNG nativo para hoja Atlas (592x474) y mapa dinámico
+│       ├── pixel_art.rs          # Sprites 64x64 (terrenos, árboles, refugio, 16 variantes conectadas de paredes/planos de troncos, cultivos) y 48x48 (humanos con Sleep, menas, 5 herramientas rediseñadas, 4 maderas de bioma, Palos, papas/zanahorias)
+│       ├── world.rs              # Mapas 32..88, arquetipos y biomas espaciales regionales, cercanía al spawn, anti-bloqueo, 7 profesiones (máx. 5/XP), paredes conectadas, cultivos, corte de arbustos y render 16.16
+│       ├── lua_vm.rs             # VM Lua 5.5.1 embebida y API autónoma colony.* (flujo secuencial sin bloqueo, herramientas estrictas, sueño, paredes, cultivos, arbustos, almacenamiento)
+│       └── png_export.rs         # Codificador PNG nativo para hoja Atlas (592x548) y mapa dinámico (biomas regionales, almacenamiento, cultivos y paredes)
 ├── src/
 │   ├── main.tsx                  # Punto de entrada React 19
 │   ├── index.css                 # Tema oscuro orgánico (Tailwind v4) y clase .pixel-canvas
-│   ├── App.tsx                   # Orquestador de pantallas, bucle RAF 60 FPS, pinceles de almacén/tala/minería e inspección
+│   ├── App.tsx                   # Orquestador de pantallas, bucle RAF optimizado (skip en pausa + alpha:false), aviso horizontal fullscreen y pinceles
 │   ├── wasm-pkg/                 # Artefactos compilados por wasm-pack (JS glue + .wasm)
 │   ├── engine/
 │   │   ├── wasmBridge.ts         # Cargador asíncrono WASM y parseo de snapshots JSON
-│   │   ├── gameState.ts          # Tamaños de mapa (32/44/64/88), 7 profesiones (máx. 5), pinceles (almacén/talar/minar)
+│   │   ├── gameState.ts          # Tamaños de mapa, 7 profesiones, cultivos Papas/Zanahorias, pinceles (incluyendo designate_cut) y helper requestLandscapeFullscreen
 │   │   ├── gameState.test.ts     # Pruebas unitarias Node (`node:test`) de gameState.ts
-│   │   ├── luaPresets.ts         # Presets autónomos en Lua 5.5.1 (Tranquilo/Designado, Leñador/Minero, Acarreo)
+│   │   ├── luaPresets.ts         # Presets autónomos en Lua 5.5.1 (flujo anti-bloqueo, corte de arbustos y paseo cercano al spawn)
 │   │   └── audio.ts              # Sintetizador WebAudio sutil (clics y colocación de zonas/órdenes)
 │   └── components/
-│       ├── GameIcons.tsx         # Emblema SVG y glifos de recursos / colono humano
+│       ├── GameIcons.tsx         # Emblema SVG y glifos de recursos (incluyendo IconSticks) / colono humano
 │       ├── LoadingScreen.tsx     # Pantalla de carga del binario WASM + barra de progreso
 │       ├── TitleScreen.tsx       # Menú principal sobre fondo panorámico vivo del motor
 │       ├── ColonySetupModal.tsx  # Modal inicial: nombre de colonia + tamaño de mapa + semilla aleatoria
-│       ├── GameHud.tsx           # HUD perimetral (bioma, almacén, pinceles Talar/Minar/+Almacén, inspector cerrable con profesiones)
-│       ├── AtlasModal.tsx        # Visor y descargador .PNG generado en Rust WASM (incluye 5 herramientas)
+│       ├── GameHud.tsx           # HUD perimetral (bioma bajo cámara, maderas/palos, +Almacén, Pared, Cultivo, Talar, Minar, Cortar, inspectores)
+│       ├── AtlasModal.tsx        # Visor y descargador .PNG generado en Rust WASM (incluye 5 herramientas, Palos, 4 maderas y paredes de troncos)
 │       ├── LuaEditorModal.tsx    # Editor en vivo de scripts Lua 5.5.1 con consola de salida
 │       └── PauseModal.tsx        # Menú de pausa e inicio de nueva colonia aleatoria
 ├── index.html                    # Metadatos HTML y fuentes (Bricolage Grotesque, Plus Jakarta Sans)
@@ -45,7 +45,7 @@
 
 ## Flujo de Datos por Frame (60 FPS)
 
-1. **`App.tsx` (`requestAnimationFrame`)** llama `engine.step(dt * speed)` y `engine.render_frame()` en Rust WASM.
-2. **`world.rs`** ejecuta la simulación física autónoma (deambular tranquilo por defecto, talar árboles o minar menas designadas, sumar XP y subir niveles de profesión, recoger objetos del suelo, acarrear al almacén), invoca `lua_vm.tick(world)` cada `0.25s`, ordena props, objetos del piso y colonos por coordenada `Y`, y dibuja directamente sobre `framebuffer: Vec<u8>`.
-3. **`App.tsx`** copia la vista `Uint8ClampedArray` al `<canvas>` con `imageSmoothingEnabled = false`.
-4. Cada ~160 ms (~6 Hz), React lee `get_hud_json()` para actualizar **`GameHud.tsx`** (bioma, órdenes activas, almacén e inspector opcional de colono) sin bloquear el renderizado a 60 FPS.
+1. **`App.tsx` (`requestAnimationFrame`)** llama `engine.step(dt * speed)` y `engine.render_frame()` en Rust WASM solo cuando la simulación está activa (`title` o `playing` sin modales), evitando gasto de CPU en pausa.
+2. **`world.rs`** ejecuta la simulación física autónoma (deambular tranquilo anclado al spawn, recuperación anti-atascos, sueño si `energy <= 0.01`, compatibilidad estricta herramienta-labor, tala de árboles por especie, minado, corte de arbustos -> `Palos`, construcción de paredes conectadas de troncos, siembra/cosecha de Papas y Zanahorias y acarreo), invoca `lua_vm.tick(world)` cada `0.25s`, ordena entidades por `Y` y blitea en punto fijo `16.16`.
+3. **`App.tsx`** copia la vista `Uint8ClampedArray` al `<canvas>` con contexto `{ alpha: false }` e `imageSmoothingEnabled = false`.
+4. Cada ~160 ms (~6 Hz), React lee `get_hud_json()` para actualizar **`GameHud.tsx`** (bioma bajo cámara, madera total/especies, palos, piedra, alimento/papas/zanahorias, órdenes activas e inspectores cerrables) sin bloquear el renderizado a 60 FPS.

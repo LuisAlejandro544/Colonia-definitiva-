@@ -19,14 +19,17 @@ import { TitleScreen } from './components/TitleScreen';
 import { gameAudio } from './engine/audio';
 import {
   ColonyHudSnapshot,
+  CropKindCode,
   GameScreenState,
   MapSizeCode,
   ZoneBrushMode,
   clientToFramebufferCoords,
   computeInternalResolution,
+  createInitialHudSnapshot,
   generateCryptoRandomSeed,
   isPortraitWarningNeeded,
   pickRandomColonyName,
+  requestLandscapeFullscreen,
 } from './engine/gameState';
 import { bootColonyEngine, parseHudSnapshot } from './engine/wasmBridge';
 import type { ColonyEngine } from './wasm-pkg/silt_raiz_engine.js';
@@ -43,39 +46,15 @@ export default function App() {
   const [speed, setSpeed] = useState<1 | 2>(1);
   const [muted, setMuted] = useState(false);
   const [zoneBrush, setZoneBrush] = useState<ZoneBrushMode>('inspect');
+  const [selectedCrop, setSelectedCrop] = useState<CropKindCode>(0);
   const [activeModal, setActiveModal] = useState<'none' | 'atlas' | 'lua' | 'setup'>('none');
   const [portraitHint, setPortraitHint] = useState(false);
+  const [portraitStatusMsg, setPortraitStatusMsg] = useState<string | null>(null);
 
-  const [hud, setHud] = useState<ColonyHudSnapshot>({
-    seed: 0,
-    colonyName: 'Valleverde',
-    biomeName: 'Continente Templado',
-    mapSizeCode: 1,
-    mapSizeLabel: 'Mediano (44×44)',
-    gridW: 44,
-    gridH: 44,
-    wood: 0,
-    stone: 0,
-    food: 0,
-    looseItems: 0,
-    storedItems: 0,
-    storageCells: 0,
-    designatedTrees: 0,
-    designatedOres: 0,
-    cycle: 1,
-    timeOfDay: 0.22,
-    colonists: 6,
-    refugeX: 1408,
-    refugeY: 1408,
-    camX: 1408,
-    camY: 1408,
-    zoom: 1,
-    selected: null,
-    luaLogs: [],
-    luaError: null,
-  });
+  const [hud, setHud] = useState<ColonyHudSnapshot>(createInitialHudSnapshot);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const ctx2dRef = useRef<CanvasRenderingContext2D | null>(null);
   const engineRef = useRef<ColonyEngine | null>(null);
   const imgDataRef = useRef<ImageData | null>(null);
   const fbSizeRef = useRef<{ width: number; height: number }>({ width: 640, height: 360 });
@@ -85,6 +64,8 @@ export default function App() {
   const speedRef = useRef<1 | 2>(speed);
   const modalRef = useRef(activeModal);
   const brushRef = useRef<ZoneBrushMode>(zoneBrush);
+  const selectedCropRef = useRef<CropKindCode>(selectedCrop);
+  const needsStaticRenderRef = useRef<boolean>(true);
   const keysRef = useRef<Set<string>>(new Set());
   const dragRef = useRef<{
     active: boolean;
@@ -99,6 +80,7 @@ export default function App() {
   speedRef.current = speed;
   modalRef.current = activeModal;
   brushRef.current = zoneBrush;
+  selectedCropRef.current = selectedCrop;
 
   useEffect(() => {
     document.body.dataset.state = screen;
@@ -198,7 +180,11 @@ export default function App() {
     const updateBounds = () => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      setPortraitHint(isPortraitWarningNeeded(vw, vh));
+      const needsPortrait = isPortraitWarningNeeded(vw, vh);
+      setPortraitHint(needsPortrait);
+      if (!needsPortrait) {
+        setPortraitStatusMsg(null);
+      }
       const next = computeInternalResolution(vw, vh);
       fbSizeRef.current = next;
       if (canvasRef.current) {
@@ -206,6 +192,7 @@ export default function App() {
         canvasRef.current.height = next.height;
       }
       imgDataRef.current = null;
+      needsStaticRenderRef.current = true;
       engineRef.current?.resize(next.width, next.height);
     };
 
@@ -214,7 +201,7 @@ export default function App() {
     return () => window.removeEventListener('resize', updateBounds);
   }, []);
 
-  // Bucle principal de simulación autónoma y renderizado pixel art a 60 FPS
+  // Bucle principal de simulación autónoma y renderizado pixel art a 60 FPS (ahorra CPU cuando está pausado)
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -231,6 +218,7 @@ export default function App() {
       if (eng && canvas) {
         const st = screenRef.current;
         const modalOpen = modalRef.current !== 'none';
+        const isRunning = (st === 'title' || st === 'playing') && !modalOpen;
 
         if (st === 'title' && !modalOpen) {
           titleOrbit += dt * 0.25;
@@ -239,6 +227,7 @@ export default function App() {
             refugePosRef.current.x + Math.cos(titleOrbit) * 160,
             refugePosRef.current.y + Math.sin(titleOrbit * 0.7) * 95
           );
+          needsStaticRenderRef.current = true;
         } else if (st === 'playing' && !modalOpen) {
           const keys = keysRef.current;
           const panSpeed = 320 * dt;
@@ -253,28 +242,35 @@ export default function App() {
           }
 
           eng.step(dt * speedRef.current);
+          needsStaticRenderRef.current = true;
         }
 
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          const rgbaView = eng.render_frame();
-          const { width, height } = fbSizeRef.current;
-          if (
-            !imgDataRef.current ||
-            imgDataRef.current.width !== width ||
-            imgDataRef.current.height !== height
-          ) {
-            imgDataRef.current = ctx.createImageData(width, height);
+        if (isRunning || needsStaticRenderRef.current) {
+          if (!ctx2dRef.current) {
+            ctx2dRef.current = canvas.getContext('2d', { alpha: false });
           }
-          if (rgbaView.length === width * height * 4) {
-            imgDataRef.current.data.set(rgbaView);
-            ctx.imageSmoothingEnabled = false;
-            ctx.putImageData(imgDataRef.current, 0, 0);
+          const ctx = ctx2dRef.current;
+          if (ctx) {
+            const rgbaView = eng.render_frame();
+            const { width, height } = fbSizeRef.current;
+            if (
+              !imgDataRef.current ||
+              imgDataRef.current.width !== width ||
+              imgDataRef.current.height !== height
+            ) {
+              imgDataRef.current = ctx.createImageData(width, height);
+            }
+            if (rgbaView.length === width * height * 4) {
+              imgDataRef.current.data.set(rgbaView);
+              ctx.imageSmoothingEnabled = false;
+              ctx.putImageData(imgDataRef.current, 0, 0);
+            }
           }
+          needsStaticRenderRef.current = false;
         }
 
         hudTimer += dt;
-        if (hudTimer >= 0.16 && st === 'playing') {
+        if (hudTimer >= 0.16 && st === 'playing' && !modalOpen) {
           hudTimer = 0;
           setHud(parseHudSnapshot(eng));
         }
@@ -366,8 +362,15 @@ export default function App() {
       changed = engineRef.current.designate_work_screen(sx, sy, 1);
     } else if (mode === 'designate_mine') {
       changed = engineRef.current.designate_work_screen(sx, sy, 2);
+    } else if (mode === 'designate_cut') {
+      changed = engineRef.current.designate_work_screen(sx, sy, 3);
+    } else if (mode === 'build_wall') {
+      changed = engineRef.current.designate_wall_screen(sx, sy);
+    } else if (mode === 'add_farm') {
+      changed = engineRef.current.set_farm_zone_screen(sx, sy, selectedCropRef.current);
     }
     if (changed) {
+      needsStaticRenderRef.current = true;
       syncHudNow();
     }
     return changed;
@@ -519,9 +522,21 @@ export default function App() {
           speed={speed}
           muted={muted}
           zoneBrush={zoneBrush}
+          selectedCrop={selectedCrop}
           onChangeZoneBrush={(m) => {
             gameAudio.playClick();
             setZoneBrush(m);
+          }}
+          onChangeSelectedCrop={(crop) => {
+            gameAudio.playClick();
+            setSelectedCrop(crop);
+          }}
+          onSelectFarmCrop={(tileIdx, crop) => {
+            if (engineRef.current?.set_farm_zone_crop(tileIdx, crop, true)) {
+              gameAudio.playAssign();
+              needsStaticRenderRef.current = true;
+              syncHudNow();
+            }
           }}
           onRandomStorageZone={handleRandomStorageZone}
           onCloseInspector={() => {
@@ -542,10 +557,12 @@ export default function App() {
           onZoomDelta={(delta) => {
             if (!engineRef.current) return;
             engineRef.current.set_zoom(engineRef.current.get_zoom() + delta);
+            needsStaticRenderRef.current = true;
             syncHudNow();
           }}
           onPanStep={(dx, dy) => {
             engineRef.current?.pan_camera(dx, dy);
+            needsStaticRenderRef.current = true;
           }}
           onCycleColonist={handleCycleColonist}
           onOpenAtlas={() => {
@@ -628,16 +645,32 @@ export default function App() {
         />
       )}
 
-      {/* Aviso sutil de formato horizontal en móvil vertical */}
+      {/* Aviso interactivo en móvil vertical: al tocarlo activa pantalla completa y horizontal automático */}
       {portraitHint && activeModal === 'none' && (
-        <div
-          className={`fixed left-1/2 -translate-x-1/2 z-30 engine-panel rounded-md px-3 py-1.5 flex items-center gap-2 text-xs text-[#e5b869] pointer-events-none whitespace-nowrap ${
+        <button
+          type="button"
+          data-testid="portrait-fullscreen-btn"
+          onClick={async () => {
+            gameAudio.playClick();
+            const res = await requestLandscapeFullscreen();
+            if (res.fullscreenRequested && res.orientationLocked) {
+              setPortraitHint(false);
+              setPortraitStatusMsg(null);
+            } else if (res.fullscreenRequested) {
+              setPortraitStatusMsg('Pantalla completa activa · Gira el teléfono a horizontal');
+            } else {
+              setPortraitStatusMsg('Gira el teléfono a horizontal y activa pantalla completa');
+            }
+          }}
+          className={`fixed left-1/2 -translate-x-1/2 z-30 engine-panel border-[#e5b869] rounded-lg px-3.5 py-2 flex items-center justify-center gap-2 text-xs font-semibold text-[#f3d18a] shadow-lg cursor-pointer pointer-events-auto w-[min(92vw,340px)] text-center hover:bg-[#1f2926] active:scale-[0.98] transition ${
             screen === 'playing' ? 'top-24' : 'top-3'
           }`}
         >
-          <RotateCw className="w-3.5 h-3.5" />
-          Gira el teléfono a horizontal para mejor vista
-        </div>
+          <RotateCw className="w-4 h-4 shrink-0 text-[#e5b869]" />
+          <span>
+            {portraitStatusMsg ?? 'Modo vertical · Toca aquí para horizontal y pantalla completa'}
+          </span>
+        </button>
       )}
     </div>
   );

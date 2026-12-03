@@ -85,3 +85,16 @@ export function IconColonist() {
     </svg>
   );
 }
+
+/** Icono de haz de palos atados obtenidos de arbustos */
+export function IconSticks() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+      <path d="M5 17 L18 6" stroke="#141818" strokeWidth="4.2" strokeLinecap="round" />
+      <path d="M5 17 L18 6" stroke="#a67444" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M6 8 L19 16" stroke="#141818" strokeWidth="4" strokeLinecap="round" />
+      <path d="M6 8 L19 16" stroke="#c3915a" strokeWidth="2.2" strokeLinecap="round" />
+      <rect x="10.2" y="9.8" width="3.6" height="4.4" rx="0.8" fill="#d8b97e" stroke="#141818" strokeWidth="1.2" />
+    </svg>
+  );
+}

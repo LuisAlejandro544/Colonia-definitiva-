@@ -5,7 +5,7 @@
 use crate::pixel_art::{
     generate_colonist_frame, rgba, ColonistAnim, ColonistAppearance, PixelAtlas, Sprite, ToolKind,
 };
-use crate::world::{TileKind, World, TILE_SIZE};
+use crate::world::{CropKind, TileBiome, TileKind, WallState, World, TILE_SIZE};
 
 fn blit_into(dst: &mut [u8], dst_w: usize, dst_h: usize, sp: &Sprite, dx: usize, dy: usize) {
     for sy in 0..sp.h {
@@ -79,7 +79,7 @@ fn encode_rgba_png(w: u32, h: u32, rgba_bytes: &[u8]) -> Vec<u8> {
 /// Renderiza una hoja de sprites .PNG completa con todos los diseños 64x64 y 48x48
 pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
     let w = 592usize;
-    let h = 474usize;
+    let h = 548usize;
     let mut buf = vec![0u8; w * h * 4];
     for px in buf.chunks_exact_mut(4) {
         px[0] = 20;
@@ -129,11 +129,18 @@ pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
         blit_into(&mut buf, w, h, &atlas.resources[i], x2, 176);
     }
 
-    // Fila 4: 5 Herramientas 48x48 (Pala, Pico, Espada, Hacha, Azada)
+    // Fila 4: 5 Herramientas 48x48 (Pala, Pico, Espada, Hacha, Azada) + Palos + Maderas de biomas
     for i in 0..atlas.tools.len() {
-        let x = 16 + i * 64;
+        let x = 16 + i * 62;
         draw_box(&mut buf, w, x - 1, 245, 50, 50, cell_border, cell_bg);
         blit_into(&mut buf, w, h, &atlas.tools[i], x, 246);
+    }
+    draw_box(&mut buf, w, 331, 245, 50, 50, cell_border, cell_bg);
+    blit_into(&mut buf, w, h, &atlas.stick_item, 332, 246);
+    for m in 1..4 {
+        let mx = 332 + m * 56;
+        draw_box(&mut buf, w, mx - 1, 245, 50, 50, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, &atlas.wood_items[m], mx, 246);
     }
 
     // Filas 5 y 6: Colonos Humanos Procedurales 48x48 con herramientas y carga en mano
@@ -156,10 +163,22 @@ pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
         for (a_idx, &(anim, frame, facing, tool)) in anims.iter().enumerate() {
             let x = 16 + a_idx * 56;
             draw_box(&mut buf, w, x - 1, y - 1, 50, 50, cell_border, cell_bg);
-            let carry = ((c_idx * 3 + a_idx) % 8) as u8;
+            let carry = ((c_idx * 3 + a_idx) % 14) as u8;
             let sp = generate_colonist_frame(&app, anim, frame, facing, carry, tool);
             blit_into(&mut buf, w, h, &sp, x, y);
         }
+    }
+
+    // Fila 7: Paredes de troncos conectadas (tramo E-O continuo + esquina + unión + pilar)
+    let wall_masks = [2usize, 10, 8, 6, 12, 5, 15, 0];
+    for (wi, &mask) in wall_masks.iter().enumerate() {
+        let x = 16 + wi * 70;
+        if wi >= 3 {
+            draw_box(&mut buf, w, x - 1, 459, 66, 66, cell_border, cell_bg);
+        } else {
+            draw_box(&mut buf, w, x - 1, 459, 72, 66, cell_border, cell_bg);
+        }
+        blit_into(&mut buf, w, h, &atlas.wall_wood[mask], x, 460);
     }
 
     encode_rgba_png(w as u32, h as u32, &buf)
@@ -186,16 +205,27 @@ pub fn export_world_map_png(world: &World) -> Vec<u8> {
                         rgba(24, 64, 76, 255)
                     }
                 }
-                TileKind::Earth => match c.variant % 4 {
-                    0 => rgba(88, 126, 58, 255),
-                    1 => rgba(84, 98, 56, 255),
-                    2 => rgba(64, 50, 38, 255),
-                    _ => rgba(124, 92, 64, 255),
+                TileKind::Earth => match c.biome {
+                    TileBiome::OakForest => rgba(88, 126, 58, 255),
+                    TileBiome::PineTaiga => rgba(64, 102, 74, 255),
+                    TileBiome::WillowSwamp => rgba(72, 106, 68, 255),
+                    TileBiome::PalmCoast => rgba(132, 114, 72, 255),
+                    _ => rgba(92, 116, 62, 255),
                 },
                 TileKind::Stone => rgba(112, 120, 124, 255),
             };
             if world.storage_zones[idx_cell] {
                 col = rgba(212, 166, 72, 255);
+            } else if world.farm_plots[idx_cell].active {
+                col = match world.farm_plots[idx_cell].crop {
+                    CropKind::Potato => rgba(132, 178, 72, 255),
+                    CropKind::Carrot => rgba(224, 134, 52, 255),
+                };
+            }
+            match world.walls[idx_cell].state {
+                WallState::WoodBlueprint => col = rgba(126, 178, 214, 255),
+                WallState::WoodWall => col = rgba(138, 92, 54, 255),
+                WallState::None => {}
             }
             for py in 0..scale {
                 for px in 0..scale {
