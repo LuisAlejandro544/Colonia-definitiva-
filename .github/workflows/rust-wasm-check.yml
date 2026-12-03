@@ -1,0 +1,130 @@
+# Workflow de verificación y compilación en Rust 1.100.1 + Lua 5.5.1 WASM para Silt & Raíz.
+# Ejecuta limpieza, chequeos de compilación, tests unitarios, Clippy, wasm-pack y build web,
+# guardando toda la salida cruda (stdout/stderr, warnings, errores y códigos de salida) en rust-wasm-report.txt.
+
+name: Verificación Rust WASM y Cliente Web
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify-rust-wasm:
+    name: Compilar y verificar Rust 1.100.1 + Lua 5.5.1 + Web
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar clang, lld y herramientas C99 para compilar Lua 5.5.1
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm build-essential curl
+
+      - name: Instalar Rust 1.100.1 con target wasm32-unknown-unknown y Clippy
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-unknown-unknown
+          components: clippy
+
+      - name: Instalar wasm-pack 0.13.1
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.13.1
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Instalar dependencias Node.js
+        run: npm ci || npm install
+
+      - name: Ejecutar verificación completa y generar informe crudo (.txt)
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+          RUST_BACKTRACE: "1"
+        run: |
+          REPORT="rust-wasm-report.txt"
+          OVERALL_STATUS=0
+
+          {
+            echo "################################################################################"
+            echo "# INFORME CRUDO DE COMPILACIÓN Y VERIFICACIÓN - SILT & RAÍZ"
+            echo "# Fecha UTC : $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+            echo "# Rama/Ref  : ${GITHUB_REF_NAME:-desconocida}"
+            echo "# Commit    : ${GITHUB_SHA:-desconocido}"
+            echo "################################################################################"
+            echo ""
+          } > "$REPORT"
+
+          run_step() {
+            local title="$1"
+            shift
+            echo "================================================================================" >> "$REPORT"
+            echo "[PASO] $title" >> "$REPORT"
+            echo "[CMD]  $*" >> "$REPORT"
+            echo "--------------------------------------------------------------------------------" >> "$REPORT"
+            set +e
+            "$@" >> "$REPORT" 2>&1
+            local rc=$?
+            set -e
+            echo "" >> "$REPORT"
+            echo "[EXIT_CODE] $rc" >> "$REPORT"
+            echo "" >> "$REPORT"
+            if [ "$rc" -ne 0 ]; then
+              OVERALL_STATUS=1
+            fi
+          }
+
+          run_versions() {
+            rustc --version
+            cargo --version
+            rustup show
+            clang --version
+            wasm-pack --version
+            node --version
+            npm --version
+          }
+
+          run_step "1. Versiones de toolchain y entorno" run_versions
+          run_step "2. cargo clean (limpieza previa de artefactos)" cargo clean --manifest-path engine-wasm/Cargo.toml
+          run_step "3. cargo check nativo (lib + tests)" cargo check --manifest-path engine-wasm/Cargo.toml --all-targets
+          run_step "4. cargo test nativo (tests Rust + Lua 5.5.1)" cargo test --manifest-path engine-wasm/Cargo.toml -- --nocapture
+          run_step "5. cargo clippy (advertencias y lints)" cargo clippy --manifest-path engine-wasm/Cargo.toml --all-targets
+          run_step "6. cargo check target wasm32-unknown-unknown" cargo check --manifest-path engine-wasm/Cargo.toml --lib --target wasm32-unknown-unknown
+          run_step "7. wasm-pack build (--target web --release)" wasm-pack build engine-wasm --target web --out-dir ../src/wasm-pkg --release
+          run_step "8. Tests unitarios TypeScript (node:test)" npx --yes tsx --test src/engine/gameState.test.ts
+          run_step "9. Verificación TypeScript (npm run lint)" npm run lint
+          run_step "10. Compilación Vite producción (npm run build)" npm run build
+
+          {
+            echo "################################################################################"
+            echo "# RESULTADO GLOBAL: $( [ "$OVERALL_STATUS" -eq 0 ] && echo 'ÉXITO (0)' || echo 'CON ERRORES (1)' )"
+            echo "################################################################################"
+          } >> "$REPORT"
+
+          cat "$REPORT"
+          exit "$OVERALL_STATUS"
+
+      - name: Subir informe crudo rust-wasm-report.txt como artefacto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-wasm-report
+          path: rust-wasm-report.txt
+          retention-days: 30
+
+      - name: Subir paquete compilado src/wasm-pkg (si se generó)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-pkg
+          path: src/wasm-pkg/
+          retention-days: 14
+          if-no-files-found: ignore
