@@ -45,6 +45,75 @@ export const CROP_OPTIONS: CropOption[] = [
 ];
 
 export const WOOD_WALL_COST = 3;
+export const WOOD_BENCH_COST = 6;
+export const PLANK_FLOOR_COST = 2;
+export const WOOD_DOOR_PLANK_COST = 3;
+
+export type CraftRecipeCode = 0 | 1 | 2 | 3 | 4;
+
+export interface CraftRecipeOption {
+  code: CraftRecipeCode;
+  label: string;
+  shortLabel: string;
+  usesRawWood: boolean;
+  costQty: number;
+  costLabel: string;
+  outputLabel: string;
+  effectTip: string;
+}
+
+export const CARPENTER_RECIPES: CraftRecipeOption[] = [
+  {
+    code: 0,
+    label: 'Tablones de madera',
+    shortLabel: 'Tablones',
+    usesRawWood: true,
+    costQty: 2,
+    costLabel: '2 Madera',
+    outputLabel: '4 Tablones',
+    effectTip: 'Material base para suelos, puertas y utensilios',
+  },
+  {
+    code: 1,
+    label: 'Vasos de madera',
+    shortLabel: 'Vasos',
+    usesRawWood: false,
+    costQty: 1,
+    costLabel: '1 Tablón',
+    outputLabel: '2 Vasos',
+    effectTip: 'Mejora el descanso y recuperación al dormir (+energía)',
+  },
+  {
+    code: 2,
+    label: 'Cubo de riego',
+    shortLabel: 'Cubos',
+    usesRawWood: false,
+    costQty: 2,
+    costLabel: '2 Tablones',
+    outputLabel: '1 Cubo',
+    effectTip: 'Acelera el crecimiento de cultivos hasta +40%',
+  },
+  {
+    code: 3,
+    label: 'Puerta de madera',
+    shortLabel: 'Puertas',
+    usesRawWood: false,
+    costQty: 3,
+    costLabel: '3 Tablones',
+    outputLabel: '1 Puerta',
+    effectTip: 'Se instala al instante en planos de puerta',
+  },
+  {
+    code: 4,
+    label: 'Barril artesanal',
+    shortLabel: 'Barriles',
+    usesRawWood: false,
+    costQty: 3,
+    costLabel: '3 Tablones',
+    outputLabel: '1 Barril',
+    effectTip: 'Conserva bebidas y refuerza el confort al dormir',
+  },
+];
 
 export type ZoneBrushMode =
   | 'inspect'
@@ -54,6 +123,9 @@ export type ZoneBrushMode =
   | 'designate_mine'
   | 'designate_cut'
   | 'build_wall'
+  | 'build_door'
+  | 'build_floor'
+  | 'build_bench'
   | 'add_farm';
 
 export const MAX_COLONIST_PROFESSIONS = 5;
@@ -81,6 +153,19 @@ export interface ColonistProfessionHud {
   xpToNext: number;
 }
 
+export interface ColonistStatsHud {
+  strength: number;
+  speed: number;
+  dexterity: number;
+  endurance: number;
+  charisma: number;
+  carryCapacity: number;
+  movePct: number;
+  workPct: number;
+  craftPct: number;
+  moraleBonusPct: number;
+}
+
 export interface SelectedColonistHud {
   id: number;
   name: string;
@@ -91,8 +176,72 @@ export interface SelectedColonistHud {
   energy: number;
   carrying: number;
   carryingLabel: string | null;
+  isLeader: boolean;
+  awaitingOrder: boolean;
+  relayingOrder: boolean;
   maxProfessions: number;
+  stats: ColonistStatsHud;
   professions: ColonistProfessionHud[];
+}
+
+export type LeaderCriterionCode = 0 | 1 | 2;
+
+export interface LeaderCriterionOption {
+  code: LeaderCriterionCode;
+  label: string;
+  statLabel: string;
+  description: string;
+}
+
+export const LEADER_CRITERIA: LeaderCriterionOption[] = [
+  {
+    code: 0,
+    label: 'Más Fuerte',
+    statLabel: 'Fuerza',
+    description: 'El colono con mayor Fuerza coordina y entrega órdenes personales.',
+  },
+  {
+    code: 1,
+    label: 'Más Carismático',
+    statLabel: 'Carisma',
+    description: 'El colono más carismático dirige la colonia e irradia moral extra.',
+  },
+  {
+    code: 2,
+    label: 'Más Resistente',
+    statLabel: 'Resistencia',
+    description: 'El colono con más aguante recorre el mapa sin fatigarse.',
+  },
+];
+
+export interface ColonyLeaderHud {
+  id: number;
+  name: string;
+  criterion: LeaderCriterionCode;
+  criterionLabel: string;
+  statValue: number;
+  ordersRelayed: number;
+}
+
+export interface FocusNodeHud {
+  id: number;
+  name: string;
+  desc: string;
+  cost: number;
+  prereq: number | null;
+  unlocked: boolean;
+  available: boolean;
+  active: boolean;
+}
+
+export interface FocusTreeHud {
+  activeNodeId: number | null;
+  unlockedMask: number;
+  progress: number;
+  cost: number;
+  totalXp: number;
+  autoEnabled: boolean;
+  nodes: FocusNodeHud[];
 }
 
 export interface SelectedFarmHud {
@@ -102,6 +251,16 @@ export interface SelectedFarmHud {
   stageName: string;
   growthPct: number;
   zoneCells: number;
+}
+
+export interface SelectedBenchHud {
+  id: number;
+  built: boolean;
+  recipeCode: CraftRecipeCode;
+  recipeName: string;
+  autoCraft: boolean;
+  queuedOrders: number;
+  progressPct: number;
 }
 
 export interface ColonyHudSnapshot {
@@ -123,6 +282,13 @@ export interface ColonyHudSnapshot {
   food: number;
   potatoes: number;
   carrots: number;
+  potatoSeeds: number;
+  carrotSeeds: number;
+  planks: number;
+  cups: number;
+  buckets: number;
+  craftedDoors: number;
+  barrels: number;
   looseItems: number;
   storedItems: number;
   storageCells: number;
@@ -131,6 +297,12 @@ export interface ColonyHudSnapshot {
   designatedShrubs: number;
   wallBlueprints: number;
   builtWalls: number;
+  doorBlueprints: number;
+  builtDoors: number;
+  floorBlueprints: number;
+  builtFloors: number;
+  benchBlueprints: number;
+  builtBenches: number;
   farmCells: number;
   farmTasks: number;
   cycle: number;
@@ -141,8 +313,11 @@ export interface ColonyHudSnapshot {
   camX: number;
   camY: number;
   zoom: number;
+  leader: ColonyLeaderHud;
+  focusTree: FocusTreeHud;
   selected: SelectedColonistHud | null;
   selectedFarm: SelectedFarmHud | null;
+  selectedBench: SelectedBenchHud | null;
   luaLogs: string[];
   luaError: string | null;
 }
@@ -168,6 +343,13 @@ export function createInitialHudSnapshot(): ColonyHudSnapshot {
     food: 0,
     potatoes: 0,
     carrots: 0,
+    potatoSeeds: 6,
+    carrotSeeds: 6,
+    planks: 0,
+    cups: 0,
+    buckets: 0,
+    craftedDoors: 0,
+    barrels: 0,
     looseItems: 0,
     storedItems: 0,
     storageCells: 0,
@@ -176,6 +358,12 @@ export function createInitialHudSnapshot(): ColonyHudSnapshot {
     designatedShrubs: 0,
     wallBlueprints: 0,
     builtWalls: 0,
+    doorBlueprints: 0,
+    builtDoors: 0,
+    floorBlueprints: 0,
+    builtFloors: 0,
+    benchBlueprints: 0,
+    builtBenches: 0,
     farmCells: 0,
     farmTasks: 0,
     cycle: 1,
@@ -186,11 +374,68 @@ export function createInitialHudSnapshot(): ColonyHudSnapshot {
     camX: 1408,
     camY: 1408,
     zoom: 1,
+    leader: {
+      id: 1,
+      name: 'Colono',
+      criterion: 0,
+      criterionLabel: 'Más Fuerte',
+      statValue: 7,
+      ordersRelayed: 0,
+    },
+    focusTree: {
+      activeNodeId: 0,
+      unlockedMask: 0,
+      progress: 0,
+      cost: 15,
+      totalXp: 0,
+      autoEnabled: true,
+      nodes: [],
+    },
     selected: null,
     selectedFarm: null,
+    selectedBench: null,
     luaLogs: [],
     luaError: null,
   };
+}
+
+/** Indica si existen semillas suficientes para plantar el cultivo indicado. */
+export function canPlantCropWithSeeds(
+  cropCode: CropKindCode,
+  potatoSeeds: number,
+  carrotSeeds: number
+): boolean {
+  return cropCode === 0 ? potatoSeeds > 0 : carrotSeeds > 0;
+}
+
+/** Formatea en español las semillas disponibles de Papas y Zanahorias. */
+export function formatSeedSummary(potatoSeeds: number, carrotSeeds: number): string {
+  return `${Math.max(0, Math.round(potatoSeeds))}P · ${Math.max(0, Math.round(carrotSeeds))}Z`;
+}
+
+/** Verifica si el almacén tiene materiales suficientes para fabricar la receta seleccionada. */
+export function canCraftRecipe(
+  recipeCode: CraftRecipeCode,
+  storedWood: number,
+  storedPlanks: number
+): boolean {
+  const recipe = CARPENTER_RECIPES.find((r) => r.code === recipeCode);
+  if (!recipe) return false;
+  return recipe.usesRawWood ? storedWood >= recipe.costQty : storedPlanks >= recipe.costQty;
+}
+
+/** Resume en español los bonos reales derivados de las estadísticas de un colono. */
+export function formatColonistStatSummary(stats: ColonistStatsHud): string {
+  const parts = [
+    `Carga máx. ${stats.carryCapacity}`,
+    `Paso ${stats.movePct}%`,
+    `Obra ${stats.workPct}%`,
+    `Oficio ${stats.craftPct}%`,
+  ];
+  if (stats.moraleBonusPct > 0) {
+    parts.push(`Moral +${stats.moraleBonusPct}%`);
+  }
+  return parts.join(' · ');
 }
 
 /** Valida si se puede activar/desactivar una profesión sin superar el máximo permitido (5) ni quedar en 0 */

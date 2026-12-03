@@ -125,7 +125,8 @@ export function AtlasModal({ seed, getAtlasPng, getWorldPng, onClose }: AtlasMod
               Fila 1: Tierra (4 biomas · 64×64) y Piedra (4 variantes 64×64) · Fila 2: Mar sereno y 4 Árboles (Roble,
               Pino, Sauce, Palma · 64×64) · Fila 3: Refugio, Arbustos y Recursos · Fila 4: 5 Herramientas 48×48 (Pala,
               Pico, Espada, Hacha, Azada), Palos y 4 maderas de bioma · Filas 5–6: Colonos humanos · Fila 7: Paredes
-              conectadas de troncos 64×64.
+              conectadas de troncos 64×64 · Fila 8: Mesa del Carpintero, Suelo de tablones, Puerta y 5 piezas de
+              carpintería · Fila 9: Arena costera, Papas, Zanahorias y Semillas (592×704).
             </p>
           ) : (
             <p className="text-xs text-[#9fb09e] text-center">

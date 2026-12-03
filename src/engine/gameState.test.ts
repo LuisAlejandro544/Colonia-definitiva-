@@ -4,21 +4,31 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ALL_PROFESSIONS,
+  CARPENTER_RECIPES,
   CROP_OPTIONS,
+  LEADER_CRITERIA,
   MAP_SIZE_OPTIONS,
   MAX_COLONIST_PROFESSIONS,
+  PLANK_FLOOR_COST,
+  WOOD_BENCH_COST,
+  WOOD_DOOR_PLANK_COST,
   WOOD_WALL_COST,
+  canCraftRecipe,
+  canPlantCropWithSeeds,
   canToggleProfession,
   clientToFramebufferCoords,
   computeInternalResolution,
   createInitialHudSnapshot,
+  formatColonistStatSummary,
   formatDayPhaseLabel,
+  formatSeedSummary,
   generateCryptoRandomSeed,
   isPortraitWarningNeeded,
   requestLandscapeFullscreen,
   sanitizeColonyName,
   sanitizeSeedInput,
 } from './gameState.ts';
+import { WEBGPU_PRESENT_WGSL, selectRendererKind } from './webgpuRenderer.ts';
 
 test('generateCryptoRandomSeed produces valid non-zero varying seeds', () => {
   const a = generateCryptoRandomSeed();
@@ -57,7 +67,7 @@ test('ALL_PROFESSIONS exposes the 7 professions and enforces max 5 per colonist'
   assert.equal(canToggleProfession(1, true), false);
 });
 
-test('CROP_OPTIONS defines Papas and Zanahorias and wooden wall cost', () => {
+test('CROP_OPTIONS and carpentry construction costs match engine constants', () => {
   assert.deepEqual(
     CROP_OPTIONS.map((c) => [c.code, c.label]),
     [
@@ -66,6 +76,53 @@ test('CROP_OPTIONS defines Papas and Zanahorias and wooden wall cost', () => {
     ]
   );
   assert.equal(WOOD_WALL_COST, 3);
+  assert.equal(WOOD_BENCH_COST, 6);
+  assert.equal(PLANK_FLOOR_COST, 2);
+  assert.equal(WOOD_DOOR_PLANK_COST, 3);
+  assert.deepEqual(
+    CARPENTER_RECIPES.map((r) => r.shortLabel),
+    ['Tablones', 'Vasos', 'Cubos', 'Puertas', 'Barriles']
+  );
+});
+
+test('canCraftRecipe checks raw wood vs planks stock accurately', () => {
+  assert.equal(canCraftRecipe(0, 2, 0), true);
+  assert.equal(canCraftRecipe(0, 1, 10), false);
+  assert.equal(canCraftRecipe(1, 0, 1), true);
+  assert.equal(canCraftRecipe(2, 10, 1), false);
+  assert.equal(canCraftRecipe(3, 0, 3), true);
+  assert.equal(canCraftRecipe(4, 0, 3), true);
+});
+
+test('formatColonistStatSummary formats live stat modifiers and optional morale', () => {
+  const plain = formatColonistStatSummary({
+    strength: 7,
+    speed: 6,
+    dexterity: 5,
+    endurance: 6,
+    charisma: 4,
+    carryCapacity: 4,
+    movePct: 100,
+    workPct: 105,
+    craftPct: 96,
+    moraleBonusPct: 0,
+  });
+  assert.equal(plain, 'Carga máx. 4 · Paso 100% · Obra 105% · Oficio 96%');
+
+  const inspired = formatColonistStatSummary({
+    strength: 9,
+    speed: 8,
+    dexterity: 7,
+    endurance: 7,
+    charisma: 9,
+    carryCapacity: 5,
+    movePct: 109,
+    workPct: 115,
+    craftPct: 106,
+    moraleBonusPct: 13,
+  });
+  assert.ok(inspired.includes('Moral +13%'));
+  assert.ok(inspired.includes('Carga máx. 5'));
 });
 
 test('sanitizeSeedInput parses numeric seeds and falls back safely', () => {
@@ -149,7 +206,7 @@ test('requestLandscapeFullscreen requests fullscreen and landscape lock safely',
   assert.deepEqual(fallback, { fullscreenRequested: false, orientationLocked: false });
 });
 
-test('createInitialHudSnapshot initializes biome wood species, sticks, and designations', () => {
+test('createInitialHudSnapshot initializes biome wood species, carpentry items, and designations', () => {
   const hud = createInitialHudSnapshot();
   assert.equal(hud.cameraBiome, 'Bosque de Roble');
   assert.equal(hud.woodOak, 0);
@@ -157,5 +214,36 @@ test('createInitialHudSnapshot initializes biome wood species, sticks, and desig
   assert.equal(hud.woodWillow, 0);
   assert.equal(hud.woodPalm, 0);
   assert.equal(hud.sticks, 0);
+  assert.equal(hud.planks, 0);
+  assert.equal(hud.cups, 0);
+  assert.equal(hud.buckets, 0);
+  assert.equal(hud.craftedDoors, 0);
+  assert.equal(hud.barrels, 0);
+  assert.equal(hud.potatoSeeds, 6);
+  assert.equal(hud.carrotSeeds, 6);
+  assert.equal(hud.leader.criterionLabel, 'Más Fuerte');
+  assert.equal(hud.focusTree.autoEnabled, true);
+  assert.equal(hud.selectedBench, null);
   assert.equal(hud.designatedShrubs, 0);
+});
+
+test('selectRendererKind picks webgpu only when gpu+adapter+device exist and falls back to canvas2d', () => {
+  assert.equal(selectRendererKind(true, true, true), 'webgpu');
+  assert.equal(selectRendererKind(false, true, true), 'canvas2d');
+  assert.equal(selectRendererKind(true, false, true), 'canvas2d');
+  assert.equal(selectRendererKind(true, true, false), 'canvas2d');
+  assert.ok(WEBGPU_PRESENT_WGSL.includes('@fragment'));
+  assert.ok(WEBGPU_PRESENT_WGSL.includes('textureSample'));
+});
+
+test('seed helpers and leader criteria reflect planting requirements and election options', () => {
+  assert.equal(canPlantCropWithSeeds(0, 3, 0), true);
+  assert.equal(canPlantCropWithSeeds(0, 0, 5), false);
+  assert.equal(canPlantCropWithSeeds(1, 5, 2), true);
+  assert.equal(canPlantCropWithSeeds(1, 5, 0), false);
+  assert.equal(formatSeedSummary(6, 4), '6P · 4Z');
+  assert.deepEqual(
+    LEADER_CRITERIA.map((c) => c.label),
+    ['Más Fuerte', 'Más Carismático', 'Más Resistente']
+  );
 });

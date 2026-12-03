@@ -1,182 +1,22 @@
 // lib.rs — Punto de entrada WebAssembly (Rust 1.100.1 + Lua 5.5.1) expuesto a React mediante wasm-bindgen.
-// Provee soporte de memoria/libm/excepciones para Lua y la API de colonia autónoma, zonas y herramientas.
+// Coordina los submódulos del motor y expone `ColonyEngine` para simulación, cámara, zonas y exportación PNG.
 
+mod hud_snapshot;
 pub mod lua_vm;
 pub mod noise;
 pub mod pixel_art;
 pub mod png_export;
+pub mod wasm_runtime;
 pub mod world;
 
-use std::alloc::{alloc, dealloc, realloc, Layout};
-use std::os::raw::c_void;
 use wasm_bindgen::prelude::*;
 
-use crate::lua_vm::{push_lua_log, LuaVm, DEFAULT_COLONY_LUA};
-use crate::pixel_art::ColonistAnim;
+use crate::hud_snapshot::build_hud_json;
+use crate::lua_vm::{LuaVm, DEFAULT_COLONY_LUA};
 use crate::png_export::{export_atlas_png, export_world_map_png};
-use crate::world::{
-    map_dimensions_for_code, ColonistIntent, CropKind, ProfessionEntry, World, TILE_SIZE,
-};
+use crate::world::{CropKind, World, TILE_SIZE};
 
-/* ==================== SOPORTE LIBC / TRAMPOLÍN PARA LUA 5.5.1 EN WASM32 ==================== */
-
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen(inline_js = "
-export function wasm_lua_try_js(f, l, ud, jmp) {
-  try {
-    const fn = globalThis.__siltLuaCall;
-    if (fn) {
-      fn(f, l, ud);
-    }
-  } catch (e) {
-    if (e && e.__luaJmp === jmp) {
-      return;
-    }
-    throw e;
-  }
-}
-export function wasm_lua_throw_js(jmp) {
-  throw { __luaJmp: jmp };
-}
-")]
-extern "C" {
-    fn wasm_lua_try_js(f: usize, l: usize, ud: usize, jmp: usize);
-    fn wasm_lua_throw_js(jmp: usize);
-}
-
-#[cfg(target_arch = "wasm32")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn wasm_lua_try(
-    f: Option<unsafe extern "C" fn(*mut c_void, *mut c_void)>,
-    l: *mut c_void,
-    ud: *mut c_void,
-    jmp: *mut c_void,
-) {
-    if let Some(func) = f {
-        wasm_lua_try_js(func as usize, l as usize, ud as usize, jmp as usize);
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn wasm_lua_throw(jmp: *mut c_void) -> ! {
-    wasm_lua_throw_js(jmp as usize);
-    unreachable!()
-}
-
-#[wasm_bindgen]
-pub fn wasm_call_lua_pfunc(f: usize, l: usize, ud: usize) {
-    if f != 0 {
-        let func: unsafe extern "C" fn(*mut c_void, *mut c_void) =
-            unsafe { std::mem::transmute(f) };
-        unsafe { func(l as *mut c_void, ud as *mut c_void) };
-    }
-}
-
-const ALLOC_HEADER: usize = 16;
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn rust_alloc(size: usize) -> *mut u8 {
-    let total = size.max(1) + ALLOC_HEADER;
-    let layout = Layout::from_size_align(total, 16).unwrap();
-    let ptr = unsafe { alloc(layout) };
-    if ptr.is_null() {
-        return std::ptr::null_mut();
-    }
-    unsafe {
-        *(ptr as *mut usize) = total;
-        ptr.add(ALLOC_HEADER)
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn rust_free(ptr: *mut u8) {
-    if ptr.is_null() {
-        return;
-    }
-    unsafe {
-        let base = ptr.sub(ALLOC_HEADER);
-        let total = *(base as *const usize);
-        let layout = Layout::from_size_align(total, 16).unwrap();
-        dealloc(base, layout);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn rust_realloc(ptr: *mut u8, new_size: usize) -> *mut u8 {
-    if ptr.is_null() {
-        return unsafe { rust_alloc(new_size) };
-    }
-    unsafe {
-        let base = ptr.sub(ALLOC_HEADER);
-        let old_total = *(base as *const usize);
-        let new_total = new_size.max(1) + ALLOC_HEADER;
-        let old_layout = Layout::from_size_align(old_total, 16).unwrap();
-        let new_base = realloc(base, old_layout, new_total);
-        if new_base.is_null() {
-            return std::ptr::null_mut();
-        }
-        *(new_base as *mut usize) = new_total;
-        new_base.add(ALLOC_HEADER)
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn rust_abort() -> ! {
-    panic!("Lua abort en sandbox WASM");
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn rust_lua_log(s: *const u8, len: usize) {
-    if s.is_null() || len == 0 {
-        return;
-    }
-    let slice = unsafe { std::slice::from_raw_parts(s, len) };
-    let txt = String::from_utf8_lossy(slice).trim().to_string();
-    if !txt.is_empty() {
-        push_lua_log(txt);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_floor(x: f64) -> f64 { libm::floor(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_ceil(x: f64) -> f64 { libm::ceil(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_trunc(x: f64) -> f64 { libm::trunc(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_round(x: f64) -> f64 { libm::round(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_sqrt(x: f64) -> f64 { libm::sqrt(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_pow(x: f64, y: f64) -> f64 { libm::pow(x, y) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_fmod(x: f64, y: f64) -> f64 { libm::fmod(x, y) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_exp(x: f64) -> f64 { libm::exp(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_ln(x: f64) -> f64 { libm::log(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_log2(x: f64) -> f64 { libm::log2(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_log10(x: f64) -> f64 { libm::log10(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_sin(x: f64) -> f64 { libm::sin(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_cos(x: f64) -> f64 { libm::cos(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_tan(x: f64) -> f64 { libm::tan(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_asin(x: f64) -> f64 { libm::asin(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_acos(x: f64) -> f64 { libm::acos(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_atan(x: f64) -> f64 { libm::atan(x) }
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_f64_atan2(y: f64, x: f64) -> f64 { libm::atan2(y, x) }
-
-/* ==================== API PRINCIPAL DEL MOTOR EXPORTADA A REACT ==================== */
-
+/// Fachada pública del motor compilado a WebAssembly e invocada desde React.
 #[wasm_bindgen]
 pub struct ColonyEngine {
     world: World,
@@ -186,6 +26,7 @@ pub struct ColonyEngine {
 
 #[wasm_bindgen]
 impl ColonyEngine {
+    /// Inicializa un nuevo motor de colonia con semilla y resolución de framebuffer dadas.
     #[wasm_bindgen(constructor)]
     pub fn new(seed: u32, width: usize, height: usize) -> ColonyEngine {
         let mut world = World::new(seed as u64, width, height);
@@ -199,11 +40,12 @@ impl ColonyEngine {
         }
     }
 
+    /// Redimensiona el framebuffer interno del renderizador por software.
     pub fn resize(&mut self, width: usize, height: usize) {
         self.world.resize_framebuffer(width, height);
     }
 
-    /// Crea una nueva colonia con nombre, tamaño de mapa (0..=3) y semilla aleatoria
+    /// Crea una nueva colonia con nombre, tamaño de mapa (0..=3) y semilla aleatoria.
     pub fn setup_colony(&mut self, seed: u32, size_code: u8, colony_name: &str) {
         self.world
             .regenerate_with_config(seed as u64, size_code, colony_name.to_string());
@@ -211,12 +53,14 @@ impl ColonyEngine {
         self.lua.call_tick(&mut self.world, 0.016, 0);
     }
 
+    /// Regenera el mundo manteniendo tamaño y nombre de colonia con nueva semilla.
     pub fn regenerate_seed(&mut self, seed: u32) {
         self.world.regenerate(seed as u64);
         self.lua.call_init(&mut self.world);
         self.lua.call_tick(&mut self.world, 0.016, 0);
     }
 
+    /// Avanza la simulación física y ejecuta la IA Lua 5.5.1 cada 0.25s simulados.
     pub fn step(&mut self, dt: f32) {
         self.world.step_simulation(dt);
         self.ai_accum += dt;
@@ -227,11 +71,13 @@ impl ColonyEngine {
         }
     }
 
+    /// Renderiza el cuadro actual y devuelve una vista directa al framebuffer RGBA.
     pub fn render_frame(&mut self) -> js_sys::Uint8ClampedArray {
         self.world.render_to_buffer();
         unsafe { js_sys::Uint8ClampedArray::view(&self.world.framebuffer) }
     }
 
+    /// Desplaza la cámara dentro de los límites válidos del mapa.
     pub fn pan_camera(&mut self, dx: f32, dy: f32) {
         let max_w = (self.world.grid_w as f32) * TILE_SIZE as f32;
         let max_h = (self.world.grid_h as f32) * TILE_SIZE as f32;
@@ -239,11 +85,13 @@ impl ColonyEngine {
         self.world.cam_y = (self.world.cam_y + dy / self.world.zoom).clamp(120.0, max_h - 120.0);
     }
 
+    /// Centra la cámara en coordenadas absolutas del mundo.
     pub fn set_camera(&mut self, x: f32, y: f32) {
         self.world.cam_x = x;
         self.world.cam_y = y;
     }
 
+    /// Ajusta el nivel de zoom acotado al rango pixel-perfect soportado.
     pub fn set_zoom(&mut self, z: f32) {
         self.world.zoom = z.clamp(0.65, 2.2);
     }
@@ -252,16 +100,21 @@ impl ColonyEngine {
         self.world.zoom
     }
 
-    /// Marca o elimina una celda de Zona de Almacenamiento bajo la posición en pantalla
-    pub fn set_storage_zone_screen(&mut self, sx: f32, sy: f32, active: bool) -> bool {
+    /// Convierte coordenadas de pantalla `(sx, sy)` a coordenadas del mundo.
+    fn screen_to_world(&self, sx: f32, sy: f32) -> (f32, f32) {
         let zoom = self.world.zoom.clamp(0.65, 2.2);
         let wx = self.world.cam_x + (sx - self.world.fb_w as f32 * 0.5) / zoom;
         let wy = self.world.cam_y + (sy - self.world.fb_h as f32 * 0.5) / zoom;
+        (wx, wy)
+    }
+
+    /// Marca o elimina una celda de Zona de Almacenamiento bajo la posición en pantalla.
+    pub fn set_storage_zone_screen(&mut self, sx: f32, sy: f32, active: bool) -> bool {
+        let (wx, wy) = self.screen_to_world(sx, sy);
         let gx = (wx / TILE_SIZE as f32).floor() as isize;
         let gy = (wy / TILE_SIZE as f32).floor() as isize;
         let mut changed = false;
         if !active {
-            // Al usar el borrador (- Zona), limpia designaciones y capas de zona/pared/cultivo
             if self.world.designate_at_world(wx, wy, 0) {
                 changed = true;
             }
@@ -270,19 +123,15 @@ impl ColonyEngine {
             }
             return changed;
         }
-        if gx >= 0 && gy >= 0 {
-            if self.world.set_storage_zone_tile(gx as usize, gy as usize, true) {
-                changed = true;
-            }
+        if gx >= 0 && gy >= 0 && self.world.set_storage_zone_tile(gx as usize, gy as usize, true) {
+            changed = true;
         }
         changed
     }
 
-    /// Coloca un plano de pared de madera bajo la posición en pantalla
+    /// Coloca un plano de pared de madera bajo la posición en pantalla.
     pub fn designate_wall_screen(&mut self, sx: f32, sy: f32) -> bool {
-        let zoom = self.world.zoom.clamp(0.65, 2.2);
-        let wx = self.world.cam_x + (sx - self.world.fb_w as f32 * 0.5) / zoom;
-        let wy = self.world.cam_y + (sy - self.world.fb_h as f32 * 0.5) / zoom;
+        let (wx, wy) = self.screen_to_world(sx, sy);
         let gx = (wx / TILE_SIZE as f32).floor() as isize;
         let gy = (wy / TILE_SIZE as f32).floor() as isize;
         if gx >= 0 && gy >= 0 {
@@ -292,11 +141,67 @@ impl ColonyEngine {
         }
     }
 
-    /// Marca o actualiza una parcela de cultivo (crop_code: 0=Papas, 1=Zanahorias) bajo el puntero
+    /// Coloca un plano de puerta de madera transitable bajo la posición en pantalla.
+    pub fn designate_door_screen(&mut self, sx: f32, sy: f32) -> bool {
+        let (wx, wy) = self.screen_to_world(sx, sy);
+        let gx = (wx / TILE_SIZE as f32).floor() as isize;
+        let gy = (wy / TILE_SIZE as f32).floor() as isize;
+        if gx >= 0 && gy >= 0 {
+            self.world.set_door_blueprint_tile(gx as usize, gy as usize)
+        } else {
+            false
+        }
+    }
+
+    /// Coloca un plano de suelo de tablones de madera bajo la posición en pantalla.
+    pub fn designate_floor_screen(&mut self, sx: f32, sy: f32) -> bool {
+        let (wx, wy) = self.screen_to_world(sx, sy);
+        let gx = (wx / TILE_SIZE as f32).floor() as isize;
+        let gy = (wy / TILE_SIZE as f32).floor() as isize;
+        if gx >= 0 && gy >= 0 {
+            self.world.set_floor_blueprint_tile(gx as usize, gy as usize)
+        } else {
+            false
+        }
+    }
+
+    /// Coloca un plano de Mesa del Carpintero bajo la posición en pantalla.
+    pub fn designate_carpenter_bench_screen(&mut self, sx: f32, sy: f32) -> bool {
+        let (wx, wy) = self.screen_to_world(sx, sy);
+        let gx = (wx / TILE_SIZE as f32).floor() as isize;
+        let gy = (wy / TILE_SIZE as f32).floor() as isize;
+        if gx >= 0 && gy >= 0 {
+            if let Some(bid) = self
+                .world
+                .set_carpenter_bench_tile(gx as usize, gy as usize)
+            {
+                self.world.selected_bench_id = Some(bid);
+                self.world.selected_colonist_id = None;
+                self.world.selected_farm_tile = None;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Cambia la receta activa de una Mesa del Carpintero.
+    pub fn set_bench_recipe(&mut self, bench_id: u32, recipe_code: u8) -> bool {
+        self.world.set_bench_recipe(bench_id, recipe_code)
+    }
+
+    /// Añade o resta encargos manuales a una Mesa del Carpintero.
+    pub fn queue_bench_order(&mut self, bench_id: u32, delta: i32) -> bool {
+        self.world.queue_bench_order(bench_id, delta)
+    }
+
+    /// Alterna fabricación automática continua en una Mesa del Carpintero.
+    pub fn toggle_bench_auto(&mut self, bench_id: u32) -> bool {
+        self.world.toggle_bench_auto(bench_id)
+    }
+
+    /// Marca o actualiza una parcela de cultivo (`crop_code`: 0=Papas, 1=Zanahorias) bajo el puntero.
     pub fn set_farm_zone_screen(&mut self, sx: f32, sy: f32, crop_code: u8) -> bool {
-        let zoom = self.world.zoom.clamp(0.65, 2.2);
-        let wx = self.world.cam_x + (sx - self.world.fb_w as f32 * 0.5) / zoom;
-        let wy = self.world.cam_y + (sy - self.world.fb_h as f32 * 0.5) / zoom;
+        let (wx, wy) = self.screen_to_world(sx, sy);
         let gx = (wx / TILE_SIZE as f32).floor() as isize;
         let gy = (wy / TILE_SIZE as f32).floor() as isize;
         if gx >= 0 && gy >= 0 {
@@ -307,7 +212,7 @@ impl ColonyEngine {
         }
     }
 
-    /// Cambia el cultivo seleccionado de una parcela o toda su zona conectada
+    /// Cambia el cultivo seleccionado de una parcela o toda su zona conectada.
     pub fn set_farm_zone_crop(
         &mut self,
         tile_idx: usize,
@@ -318,37 +223,49 @@ impl ColonyEngine {
             .set_farm_zone_crop(tile_idx, CropKind::from_u8(crop_code), apply_connected)
     }
 
-    /// Designa tala (mode=1), minado de menas (mode=2), corte de arbustos (mode=3) o desmarca (mode=0)
+    /// Designa tala (mode=1), minado de menas (mode=2), corte de arbustos (mode=3) o desmarca (mode=0).
     pub fn designate_work_screen(&mut self, sx: f32, sy: f32, mode: u8) -> bool {
-        let zoom = self.world.zoom.clamp(0.65, 2.2);
-        let wx = self.world.cam_x + (sx - self.world.fb_w as f32 * 0.5) / zoom;
-        let wy = self.world.cam_y + (sy - self.world.fb_h as f32 * 0.5) / zoom;
+        let (wx, wy) = self.screen_to_world(sx, sy);
         self.world.designate_at_world(wx, wy, mode)
     }
 
-    /// Genera una zona de almacenamiento aleatoria sobre terreno firme
+    /// Genera una zona de almacenamiento aleatoria sobre terreno firme.
     pub fn place_random_storage_zone(&mut self) -> bool {
         self.world.place_random_storage_zone()
     }
 
-    /// Activa o desactiva una profesión en un colono (máximo 5 profesiones)
+    /// Activa o desactiva una profesión en un colono (máximo 5 profesiones).
     pub fn toggle_colonist_profession(&mut self, colonist_id: u32, prof_code: u8) -> bool {
         self.world.toggle_colonist_profession(colonist_id, prof_code)
     }
 
-    /// Cierra la selección actual de colono/objeto/cultivo
+    /// Cambia el criterio de elección del Líder (0=Fuerte, 1=Carismático, 2=Resistente).
+    pub fn set_leader_criterion(&mut self, criterion_code: u8) -> bool {
+        self.world.set_leader_criterion(criterion_code)
+    }
+
+    /// Selecciona manualmente el nodo activo en el Árbol de Enfoque.
+    pub fn set_focus_target(&mut self, node_id: u8) -> bool {
+        self.world.set_focus_target(node_id)
+    }
+
+    /// Alterna el progreso automático del Árbol de Enfoque.
+    pub fn toggle_focus_auto(&mut self) -> bool {
+        self.world.toggle_focus_auto()
+    }
+
+    /// Cierra la selección actual de colono/objeto/cultivo/mesa.
     pub fn clear_selection(&mut self) {
         self.world.selected_colonist_id = None;
         self.world.selected_prop_id = None;
         self.world.selected_item_id = None;
         self.world.selected_farm_tile = None;
+        self.world.selected_bench_id = None;
     }
 
-    /// Inspecciona colonos o zonas de cultivo al hacer clic; si hace clic afuera, cierra inspectores
+    /// Inspecciona colonos, mesas del carpintero o zonas de cultivo al hacer clic.
     pub fn click_screen(&mut self, sx: f32, sy: f32) {
-        let zoom = self.world.zoom.clamp(0.65, 2.2);
-        let wx = self.world.cam_x + (sx - self.world.fb_w as f32 * 0.5) / zoom;
-        let wy = self.world.cam_y + (sy - self.world.fb_h as f32 * 0.5) / zoom;
+        let (wx, wy) = self.screen_to_world(sx, sy);
 
         let mut hit_col: Option<(u32, f32)> = None;
         for c in &self.world.colonists {
@@ -362,11 +279,28 @@ impl ColonyEngine {
             self.world.selected_prop_id = None;
             self.world.selected_item_id = None;
             self.world.selected_farm_tile = None;
+            self.world.selected_bench_id = None;
             return;
         }
 
-        // Clic fuera de cualquier colono cierra el menú del colono
         self.world.selected_colonist_id = None;
+
+        // Verificar si el clic cayó sobre una Mesa del Carpintero
+        let mut hit_bench: Option<(u32, f32)> = None;
+        for b in &self.world.benches {
+            let d = ((b.x - wx).powi(2) + (b.y - wy).powi(2)).sqrt();
+            if d < 32.0 && hit_bench.map_or(true, |(_, bd)| d < bd) {
+                hit_bench = Some((b.id, d));
+            }
+        }
+        if let Some((bid, _)) = hit_bench {
+            self.world.selected_bench_id = Some(bid);
+            self.world.selected_prop_id = None;
+            self.world.selected_item_id = None;
+            self.world.selected_farm_tile = None;
+            return;
+        }
+        self.world.selected_bench_id = None;
 
         let mut hit_item: Option<(u32, f32)> = None;
         for it in &self.world.floor_items {
@@ -399,7 +333,6 @@ impl ColonyEngine {
         self.world.selected_prop_id = None;
         self.world.selected_item_id = None;
 
-        // Revisar si el clic cayó en una zona de cultivo para abrir su selector de semilla
         let gx = (wx / TILE_SIZE as f32).floor() as isize;
         let gy = (wy / TILE_SIZE as f32).floor() as isize;
         if gx >= 0
@@ -416,14 +349,17 @@ impl ColonyEngine {
         self.world.selected_farm_tile = None;
     }
 
+    /// Selecciona un colono por su ID y centra la cámara en su posición actual.
     pub fn select_colonist(&mut self, id: u32) {
         if let Some(c) = self.world.colonists.iter().find(|c| c.id == id) {
             self.world.selected_colonist_id = Some(id);
+            self.world.selected_bench_id = None;
             self.world.cam_x = c.x;
             self.world.cam_y = c.y;
         }
     }
 
+    /// Compila y activa un nuevo script Lua 5.5.1 sobre el mundo en ejecución.
     pub fn eval_lua(&mut self, script: &str) -> String {
         match self.lua.load_script(&mut self.world, script) {
             Ok(()) => "OK".to_string(),
@@ -443,163 +379,18 @@ impl ColonyEngine {
         "Rust 1.100.1".to_string()
     }
 
+    /// Exporta la hoja de sprites Atlas en formato PNG válido desde Rust.
     pub fn export_atlas_png(&self) -> Vec<u8> {
         export_atlas_png(self.world.seed, &self.world.atlas)
     }
 
+    /// Exporta la vista cenital del mapa actual en formato PNG válido desde Rust.
     pub fn export_world_png(&self) -> Vec<u8> {
         export_world_map_png(&self.world)
     }
 
+    /// Devuelve la instantánea JSON del estado actual para el HUD React.
     pub fn get_hud_json(&self) -> String {
-        let sel = self
-            .world
-            .selected_colonist_id
-            .and_then(|id| self.world.colonists.iter().find(|c| c.id == id));
-
-        let sel_json = if let Some(c) = sel {
-            let task_label = match c.intent {
-                ColonistIntent::Idle => "Tranquilo",
-                ColonistIntent::Wander => "Paseando tranquilo",
-                ColonistIntent::GatherWood => "Talando",
-                ColonistIntent::GatherStone => "Minando mena",
-                ColonistIntent::GatherFood => "Recolectando",
-                ColonistIntent::EquipTool => "Recogiendo herramienta",
-                ColonistIntent::PickupItem => "Recogiendo del piso",
-                ColonistIntent::HaulToStorage => "Llevando al almacén",
-                ColonistIntent::Rest => "Descansando",
-                ColonistIntent::Sleep => "Durmiendo",
-                ColonistIntent::BuildWall => "Construyendo pared",
-                ColonistIntent::TendFarm => "Cultivando",
-                ColonistIntent::CutShrub => "Cortando arbusto",
-            };
-            let anim_label = match c.anim {
-                ColonistAnim::Idle => "Reposo",
-                ColonistAnim::Walk => "Caminando",
-                ColonistAnim::Work => "Trabajando",
-                ColonistAnim::Carry => "Cargando",
-                ColonistAnim::Swim => "Nadando",
-                ColonistAnim::Sleep => "Durmiendo",
-            };
-            let carrying_label = match c.carrying_item {
-                Some(k) => format!("\"{}\"", k.label_es()),
-                None => "null".to_string(),
-            };
-            let profs_json = c
-                .professions
-                .iter()
-                .map(|p| {
-                    format!(
-                        r#"{{"code":{},"name":"{}","level":{},"xp":{},"xpToNext":{}}}"#,
-                        p.kind as u8,
-                        p.kind.label_es(),
-                        p.level,
-                        p.xp,
-                        ProfessionEntry::xp_to_next(p.level)
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(",");
-            format!(
-                r#"{{"id":{},"name":"{}","role":"{}","task":"{}","anim":"{}","tool":"{}","energy":{:.2},"carrying":{},"carryingLabel":{},"maxProfessions":5,"professions":[{}]}}"#,
-                c.id,
-                c.name,
-                c.role,
-                task_label,
-                anim_label,
-                c.equipped_tool.label_es(),
-                c.energy,
-                c.carry_amount,
-                carrying_label,
-                profs_json
-            )
-        } else {
-            "null".to_string()
-        };
-
-        let sel_farm_json = if let Some(idx) = self.world.selected_farm_tile {
-            if let Some(fc) = self.world.farm_plots.get(idx).filter(|f| f.active) {
-                let zone_cells = self.world.count_connected_farm_cells(idx);
-                format!(
-                    r#"{{"tileIdx":{},"cropCode":{},"cropName":"{}","stageName":"{}","growthPct":{},"zoneCells":{}}}"#,
-                    idx,
-                    fc.crop as u8,
-                    fc.crop.label_es(),
-                    fc.stage.label_es(),
-                    (fc.growth * 100.0).round() as i32,
-                    zone_cells
-                )
-            } else {
-                "null".to_string()
-            }
-        } else {
-            "null".to_string()
-        };
-
-        let logs = self
-            .lua
-            .take_logs()
-            .into_iter()
-            .map(|s| format!("\"{}\"", escape_json(&s)))
-            .collect::<Vec<_>>()
-            .join(",");
-
-        let lua_err = match &self.lua.last_error {
-            Some(e) => format!("\"{}\"", escape_json(e)),
-            None => "null".to_string(),
-        };
-
-        let (_, _, map_size_label) = map_dimensions_for_code(self.world.map_size_code);
-        let cname = escape_json(&self.world.colony_name);
-        let biome_name = escape_json(self.world.biome.label_es());
-        let camera_biome = escape_json(self.world.camera_biome_label());
-
-        format!(
-            r#"{{"seed":{},"colonyName":"{}","biomeName":"{}","cameraBiome":"{}","mapSizeCode":{},"mapSizeLabel":"{}","gridW":{},"gridH":{},"wood":{},"woodOak":{},"woodPine":{},"woodWillow":{},"woodPalm":{},"sticks":{},"stone":{},"food":{},"potatoes":{},"carrots":{},"looseItems":{},"storedItems":{},"storageCells":{},"designatedTrees":{},"designatedOres":{},"designatedShrubs":{},"wallBlueprints":{},"builtWalls":{},"farmCells":{},"farmTasks":{},"cycle":{},"timeOfDay":{:.3},"colonists":{},"refugeX":{:.1},"refugeY":{:.1},"camX":{:.1},"camY":{:.1},"zoom":{:.2},"selected":{},"selectedFarm":{},"luaLogs":[{}],"luaError":{}}}"#,
-            self.world.seed,
-            cname,
-            biome_name,
-            camera_biome,
-            self.world.map_size_code,
-            map_size_label,
-            self.world.grid_w,
-            self.world.grid_h,
-            self.world.wood,
-            self.world.wood_oak,
-            self.world.wood_pine,
-            self.world.wood_willow,
-            self.world.wood_palm,
-            self.world.sticks,
-            self.world.stone,
-            self.world.food,
-            self.world.potatoes,
-            self.world.carrots,
-            self.world.loose_items_count,
-            self.world.stored_items_count,
-            self.world.storage_cells_count,
-            self.world.designated_trees_count,
-            self.world.designated_ores_count,
-            self.world.designated_shrubs_count,
-            self.world.wall_blueprints_count,
-            self.world.built_walls_count,
-            self.world.farm_cells_count,
-            self.world.farm_tasks_count,
-            self.world.cycle,
-            self.world.time_of_day,
-            self.world.colonists.len(),
-            self.world.refuge_x,
-            self.world.refuge_y,
-            self.world.cam_x,
-            self.world.cam_y,
-            self.world.zoom,
-            sel_json,
-            sel_farm_json,
-            logs,
-            lua_err
-        )
+        build_hud_json(&self.world, &self.lua)
     }
-}
-
-fn escape_json(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('"', "\\\"")
 }

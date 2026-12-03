@@ -13,7 +13,7 @@ Plan de evolución por hitos del motor de colonia autónoma en **Rust WASM + Lua
   - [x] 4 especies de árboles (`64×64`), refugio con hoguera (`64×64`), 3 arbustos (`48×48`) y recursos del piso (`48×48`).
   - [x] Colonos humanos procedurales (`48×48`) con rostros, estilos de cabello, túnicas, botas y manos articuladas en 5 animaciones y 4 direcciones.
 - [x] **Vista Centinela 2.5D** con ordenación por profundidad (`Y-sort`), biseles de acantilado costero, ciclo día/atardecer y partículas.
-- [x] **Exportador nativo `.PNG`** de Atlas (`592×474`) y mapa de semilla en Rust (`png` crate).
+- [x] **Exportador nativo `.PNG`** de Atlas y mapa de semilla en Rust (`png` crate).
 - [x] **Interfaz horizontal PC/Móvil** con pantalla de carga, título, HUD adaptable, editor Lua en vivo y pausa.
 
 ---
@@ -37,23 +37,52 @@ Plan de evolución por hitos del motor de colonia autónoma en **Rust WASM + Lua
 
 ---
 
-## Fase 4 — Construcción Conectada de Troncos, Biomas Espaciales, Arbustos y Optimización (Completada salvo mejoras futuras)
+## Fase 4 — Construcción Conectada, Biomas Espaciales, Arbustos y Cultivos (Completada)
 
-- [x] **Regla estricta de herramientas y rediseño de Hacha/Pala**: Bloqueo en Lua 5.5.1 y `world.rs` para impedir picar piedra/mena con hacha o talar árboles con pico; sprites mejorados `48×48` y en mano para **Hacha barbada curva** y **Pala puntiaguda con empuñadura D**.
-- [x] **Paredes conectadas de troncos sin procesar (`16` máscaras NESW)**: Pincel `Pared (3M)` con empalizada cilíndrica de troncos que se unen automáticamente en horizontal, vertical, esquinas, T y cruces consumiendo `3` unidades de cualquier madera de bioma.
-- [x] **Biomas regionales espaciales y especies de madera**: Zonas de **Bosque de Roble**, **Taiga de Pinos**, **Pantano de Sauces**, **Costa de Palmas** y **Sierra Rocosa** con madera diferenciada (`Roble`, `Pino`, `Sauce`, `Palma`) e indicador vivo del bioma bajo la cámara.
-- [x] **Corte de arbustos (`Cortar` -> `Palos`)**: Nuevo pincel para marcar arbustos, cortarlos de forma autónoma y obtener **Palos** almacenables y contabilizados en el HUD.
-- [x] **Corrección anti-bloqueo y cercanía al spawn**: Guardas secuenciales (`assigned`) en Lua, liberación de reservas ante atascos (`stuck_timer`), desvío lateral de colisiones y paseo anclado a `home_x/home_y`.
-- [x] **Sueño autónomo al agotar energía**: Los colonos cansados (`energy <= 0.01`) interrumpen sus labores sin perder ítems ni dejar reservas bloqueadas, duermen con sprite acostado (`Sleep`) y recuperan su energía al `100%`.
-- [x] **Zonas de Cultivo con selector (Papas y Zanahorias)**: Pincel `Cultivo`, selector de semilla (*Papas* / *Zanahorias*), etapas de crecimiento en `64×64` e inspector de parcela para cambiar la cosecha de toda una zona contigua.
-- [x] **Modo Horizontal + Pantalla Completa Automática en Móvil y Optimización**: Aviso interactivo en móvil vertical + renderizado en punto fijo `16.16`, caché perezosa de sprites, BFS con caché de waypoints y ahorro de CPU en pausa.
-- [ ] **Cocina, Artesanía con Palos y Enfermería**: Uso de **Palos** en herramientas/antorchas, fogones para cocinar papas/zanahorias y curación avanzada en camas cerca del refugio.
-- [ ] **Regeneración orgánica de flora y lluvia serena**: Brotes jóvenes (`48×48`) y lluvias que expanden temporalmente el lodo húmedo.
+- [x] **Regla estricta de herramientas y rediseño de Hacha/Pala**: Bloqueo en Lua 5.5.1 y Rust para impedir picar piedra/mena con hacha o talar árboles con pico.
+- [x] **Paredes conectadas de troncos sin procesar (`16` máscaras NESW)**: Pincel `Pared (3M)` consumiendo `3` unidades de cualquier madera de bioma.
+- [x] **Biomas regionales espaciales y especies de madera**: Zonas de **Bosque de Roble**, **Taiga de Pinos**, **Pantano de Sauces**, **Costa de Palmas** y **Sierra Rocosa**.
+- [x] **Corte de arbustos (`Cortar` -> `Palos`)** y **Zonas de Cultivo** (*Papas* / *Zanahorias*) con inspector de parcela contigua.
+- [x] **Sueño autónomo al agotar energía** y **Modo Horizontal + Pantalla Completa Automática en Móvil**.
 
 ---
 
-## Fase 5 — Narrador Lua, Amenazas y Empaquetado PWA
+## Fase 5 — Modularización, IA Dinámica, Carpintería, Suelos, Puertas y Estadísticas (Completada)
 
-- [ ] **Narrador de eventos en Lua 5.5.1**: Eventos periódicos (`on_cycle`, llegada de viajeros, incursiones menores que aprovechen la **Espada** equipada).
-- [ ] **Guardado/carga determinista** de nombre, tamaño de mapa, semilla, profesiones, zonas y stock almacenado.
-- [ ] **Empaquetado PWA offline** aprovechando el binario `.wasm` cacheado localmente.
+- [x] **Refactorización modular y eliminación de código duplicado**:
+  - `engine-wasm/src/world.rs` (~3.900 líneas) dividido en submódulos cohesivos bajo `engine-wasm/src/world/` (`mod.rs`, `types.rs`, `worldgen.rs`, `zones.rs`, `pathfinding.rs`, `sim.rs`, `render.rs`), unificando limpieza de reservas, BFS agrícola, consumo en almacén, eyección de muros y bordes de zona.
+  - `src/engine/luaPresets.ts` reutiliza `default_colony.lua` sin duplicar código Lua.
+- [x] **IA dinámica multi-tarea en Lua 5.5.1**:
+  - Planificador por puntuación en tiempo real que cruza demanda activa, trabajadores asignados (`workers_*`), profesiones, herramientas, atributos del colono y penalización anti-aglomeración (`find_nearest`), repartiendo colonos entre varias tareas simultáneas en lugar de concentrarlos todos en una sola.
+- [x] **Mesa del Carpintero (`Mesa (6M)`), 5 recetas, Puertas y Suelos de Tablones**:
+  - Fabricación de **Tablones** (`2 Madera -> 4 Tablones`), **Vasos** (`1 Tablón -> 2 Vasos`), **Cubos** (`2 Tablones -> 1 Cubo`, acelera crecimiento de cultivos hasta `+40%`), **Puertas** (`3 Tablones -> 1 Puerta`) y **Barriles** (`3 Tablones -> 1 Barril`, refuerza descanso junto a los vasos hasta `+30%`).
+  - **Suelo de tablones (`Suelo (2T)`)**: `+25%` velocidad de movimiento e inmunidad al lodo húmedo.
+  - **Puerta de madera (`Puerta (3T)`)**: transitable en BFS, se conecta visualmente a las paredes y se abre al acercarse colonos.
+  - Fila 8 añadida al Atlas `.PNG` (`592×624`).
+- [x] **Estadísticas de colonos con impacto real (`ColonistStats` `3..=10`)**:
+  - **Fuerza** (velocidad física + carga `3..5`), **Velocidad** (velocidad de paso/acarreo), **Destreza** (carpintería y cultivo), **Resistencia** (menor gasto energético y mejor sueño) y **Carisma** (aura de moral a `<= 140 px` que acelera el trabajo de compañeros cercanos).
+
+---
+
+## Fase 6 — WebGPU, Bosques Densos, Semillas, Líder y Árbol de Enfoque (Completada)
+
+- [x] **Generación procedural orgánica y bosques realistas**:
+  - Eliminación del recorte cuadrado artificial (`9×9`) alrededor del refugio, sustituyéndolo por un núcleo seguro mínimo (`3×3`) con transición orgánica.
+  - Biomas espaciales con *domain warping* suave (`0.036`), franja de **arena costera** (`earth[4]`), *dithering* entre terrenos adyacentes y **bosques densos agrupados por ruido FBM** (`grove_mask`) con claros naturales.
+- [x] **Presentación por GPU con WebGPU y respaldo Canvas 2D**:
+  - `src/engine/webgpuRenderer.ts` renderiza el framebuffer RGBA de WASM mediante **WebGPU** (`WEBGPU_PRESENT_WGSL`, muestreo *nearest-neighbor*) y selecciona automáticamente Canvas 2D si el navegador no soporta WebGPU (`canvas.dataset.renderer`).
+- [x] **Semillas físicas (`48×48`), objetos en piso/mano y cultivos**:
+  - Nuevos sprites `48×48` de **Semilla de Papa** (`carry_kind 19`) y **Semilla de Zanahoria** (`20`) en piso y mano, junto con **Papas** (`8`) y **Zanahorias** (`9`) nítidas en mano.
+  - La colonia inicia con `6 + 6` semillas cerca del refugio; plantar consume `1` semilla, cosechar otorga `2` (`+1` con *Semillero Comunal*), y cortar arbustos tiene `~50%` de probabilidad de soltar semillas silvestres.
+- [x] **Árbol de Enfoque (`6` nodos), Líder de Colonia y Entrega Personal de Órdenes**:
+  - **Árbol de Enfoque** (`world/focus.rs` + `FocusTreeModal.tsx`): 6 nodos (*Voto del Líder*, *Voz de Mando*, *Semillero Comunal*, *Marcha Coordinada*, *Ensamble Maestro*, *Cosecha Fértil*) con avance automático o selección manual.
+  - **Líder electo** por criterio (**Más Fuerte**, **Más Carismático** o **Más Resistente**) distinguido con corona dorada y encargado de caminar personalmente hasta cada colono (`RelayOrder`) para entregarle sus nuevas órdenes de trabajo.
+  - Fila 9 añadida al Atlas `.PNG` (`592×704`).
+
+---
+
+## Fase 7 — Próximos Hitos
+
+- [ ] **Cocina con fogón, antorchas con Palos y enfermería**: Comidas elaboradas de papas/zanahorias, iluminación nocturna y curación en camas médicas.
+- [ ] **Regeneración orgánica de flora y lluvia serena**: Brotes jóvenes (`48×48`) y clima dinámico.
+- [ ] **Narrador Lua 5.5.1 y empaquetado PWA offline**: Eventos periódicos en `on_cycle`, guardado determinista y caché offline del `.wasm`.

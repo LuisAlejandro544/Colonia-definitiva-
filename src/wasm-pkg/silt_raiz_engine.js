@@ -2,6 +2,9 @@
 import { wasm_lua_throw_js, wasm_lua_try_js } from './snippets/silt-raiz-engine-c76bddd38bcd8429/inline0.js';
 
 
+/**
+ * Fachada pública del motor compilado a WebAssembly e invocada desde React.
+ */
 export class ColonyEngine {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -14,13 +17,13 @@ export class ColonyEngine {
         wasm.__wbg_colonyengine_free(ptr, 0);
     }
     /**
-     * Cierra la selección actual de colono/objeto/cultivo
+     * Cierra la selección actual de colono/objeto/cultivo/mesa.
      */
     clear_selection() {
         wasm.colonyengine_clear_selection(this.__wbg_ptr);
     }
     /**
-     * Inspecciona colonos o zonas de cultivo al hacer clic; si hace clic afuera, cierra inspectores
+     * Inspecciona colonos, mesas del carpintero o zonas de cultivo al hacer clic.
      * @param {number} sx
      * @param {number} sy
      */
@@ -28,7 +31,37 @@ export class ColonyEngine {
         wasm.colonyengine_click_screen(this.__wbg_ptr, sx, sy);
     }
     /**
-     * Coloca un plano de pared de madera bajo la posición en pantalla
+     * Coloca un plano de Mesa del Carpintero bajo la posición en pantalla.
+     * @param {number} sx
+     * @param {number} sy
+     * @returns {boolean}
+     */
+    designate_carpenter_bench_screen(sx, sy) {
+        const ret = wasm.colonyengine_designate_carpenter_bench_screen(this.__wbg_ptr, sx, sy);
+        return ret !== 0;
+    }
+    /**
+     * Coloca un plano de puerta de madera transitable bajo la posición en pantalla.
+     * @param {number} sx
+     * @param {number} sy
+     * @returns {boolean}
+     */
+    designate_door_screen(sx, sy) {
+        const ret = wasm.colonyengine_designate_door_screen(this.__wbg_ptr, sx, sy);
+        return ret !== 0;
+    }
+    /**
+     * Coloca un plano de suelo de tablones de madera bajo la posición en pantalla.
+     * @param {number} sx
+     * @param {number} sy
+     * @returns {boolean}
+     */
+    designate_floor_screen(sx, sy) {
+        const ret = wasm.colonyengine_designate_floor_screen(this.__wbg_ptr, sx, sy);
+        return ret !== 0;
+    }
+    /**
+     * Coloca un plano de pared de madera bajo la posición en pantalla.
      * @param {number} sx
      * @param {number} sy
      * @returns {boolean}
@@ -38,7 +71,7 @@ export class ColonyEngine {
         return ret !== 0;
     }
     /**
-     * Designa tala (mode=1), minado de menas (mode=2), corte de arbustos (mode=3) o desmarca (mode=0)
+     * Designa tala (mode=1), minado de menas (mode=2), corte de arbustos (mode=3) o desmarca (mode=0).
      * @param {number} sx
      * @param {number} sy
      * @param {number} mode
@@ -49,6 +82,7 @@ export class ColonyEngine {
         return ret !== 0;
     }
     /**
+     * Compila y activa un nuevo script Lua 5.5.1 sobre el mundo en ejecución.
      * @param {string} script
      * @returns {string}
      */
@@ -67,6 +101,7 @@ export class ColonyEngine {
         }
     }
     /**
+     * Exporta la hoja de sprites Atlas en formato PNG válido desde Rust.
      * @returns {Uint8Array}
      */
     export_atlas_png() {
@@ -76,6 +111,7 @@ export class ColonyEngine {
         return v1;
     }
     /**
+     * Exporta la vista cenital del mapa actual en formato PNG válido desde Rust.
      * @returns {Uint8Array}
      */
     export_world_png() {
@@ -85,6 +121,7 @@ export class ColonyEngine {
         return v1;
     }
     /**
+     * Devuelve la instantánea JSON del estado actual para el HUD React.
      * @returns {string}
      */
     get_hud_json() {
@@ -152,6 +189,7 @@ export class ColonyEngine {
         return ret;
     }
     /**
+     * Inicializa un nuevo motor de colonia con semilla y resolución de framebuffer dadas.
      * @param {number} seed
      * @param {number} width
      * @param {number} height
@@ -163,6 +201,7 @@ export class ColonyEngine {
         return this;
     }
     /**
+     * Desplaza la cámara dentro de los límites válidos del mapa.
      * @param {number} dx
      * @param {number} dy
      */
@@ -170,7 +209,7 @@ export class ColonyEngine {
         wasm.colonyengine_pan_camera(this.__wbg_ptr, dx, dy);
     }
     /**
-     * Genera una zona de almacenamiento aleatoria sobre terreno firme
+     * Genera una zona de almacenamiento aleatoria sobre terreno firme.
      * @returns {boolean}
      */
     place_random_storage_zone() {
@@ -178,12 +217,24 @@ export class ColonyEngine {
         return ret !== 0;
     }
     /**
+     * Añade o resta encargos manuales a una Mesa del Carpintero.
+     * @param {number} bench_id
+     * @param {number} delta
+     * @returns {boolean}
+     */
+    queue_bench_order(bench_id, delta) {
+        const ret = wasm.colonyengine_queue_bench_order(this.__wbg_ptr, bench_id, delta);
+        return ret !== 0;
+    }
+    /**
+     * Regenera el mundo manteniendo tamaño y nombre de colonia con nueva semilla.
      * @param {number} seed
      */
     regenerate_seed(seed) {
         wasm.colonyengine_regenerate_seed(this.__wbg_ptr, seed);
     }
     /**
+     * Renderiza el cuadro actual y devuelve una vista directa al framebuffer RGBA.
      * @returns {Uint8ClampedArray}
      */
     render_frame() {
@@ -191,6 +242,7 @@ export class ColonyEngine {
         return ret;
     }
     /**
+     * Redimensiona el framebuffer interno del renderizador por software.
      * @param {number} width
      * @param {number} height
      */
@@ -198,12 +250,24 @@ export class ColonyEngine {
         wasm.colonyengine_resize(this.__wbg_ptr, width, height);
     }
     /**
+     * Selecciona un colono por su ID y centra la cámara en su posición actual.
      * @param {number} id
      */
     select_colonist(id) {
         wasm.colonyengine_select_colonist(this.__wbg_ptr, id);
     }
     /**
+     * Cambia la receta activa de una Mesa del Carpintero.
+     * @param {number} bench_id
+     * @param {number} recipe_code
+     * @returns {boolean}
+     */
+    set_bench_recipe(bench_id, recipe_code) {
+        const ret = wasm.colonyengine_set_bench_recipe(this.__wbg_ptr, bench_id, recipe_code);
+        return ret !== 0;
+    }
+    /**
+     * Centra la cámara en coordenadas absolutas del mundo.
      * @param {number} x
      * @param {number} y
      */
@@ -211,7 +275,7 @@ export class ColonyEngine {
         wasm.colonyengine_set_camera(this.__wbg_ptr, x, y);
     }
     /**
-     * Cambia el cultivo seleccionado de una parcela o toda su zona conectada
+     * Cambia el cultivo seleccionado de una parcela o toda su zona conectada.
      * @param {number} tile_idx
      * @param {number} crop_code
      * @param {boolean} apply_connected
@@ -222,7 +286,7 @@ export class ColonyEngine {
         return ret !== 0;
     }
     /**
-     * Marca o actualiza una parcela de cultivo (crop_code: 0=Papas, 1=Zanahorias) bajo el puntero
+     * Marca o actualiza una parcela de cultivo (`crop_code`: 0=Papas, 1=Zanahorias) bajo el puntero.
      * @param {number} sx
      * @param {number} sy
      * @param {number} crop_code
@@ -233,7 +297,25 @@ export class ColonyEngine {
         return ret !== 0;
     }
     /**
-     * Marca o elimina una celda de Zona de Almacenamiento bajo la posición en pantalla
+     * Selecciona manualmente el nodo activo en el Árbol de Enfoque.
+     * @param {number} node_id
+     * @returns {boolean}
+     */
+    set_focus_target(node_id) {
+        const ret = wasm.colonyengine_set_focus_target(this.__wbg_ptr, node_id);
+        return ret !== 0;
+    }
+    /**
+     * Cambia el criterio de elección del Líder (0=Fuerte, 1=Carismático, 2=Resistente).
+     * @param {number} criterion_code
+     * @returns {boolean}
+     */
+    set_leader_criterion(criterion_code) {
+        const ret = wasm.colonyengine_set_leader_criterion(this.__wbg_ptr, criterion_code);
+        return ret !== 0;
+    }
+    /**
+     * Marca o elimina una celda de Zona de Almacenamiento bajo la posición en pantalla.
      * @param {number} sx
      * @param {number} sy
      * @param {boolean} active
@@ -244,13 +326,14 @@ export class ColonyEngine {
         return ret !== 0;
     }
     /**
+     * Ajusta el nivel de zoom acotado al rango pixel-perfect soportado.
      * @param {number} z
      */
     set_zoom(z) {
         wasm.colonyengine_set_zoom(this.__wbg_ptr, z);
     }
     /**
-     * Crea una nueva colonia con nombre, tamaño de mapa (0..=3) y semilla aleatoria
+     * Crea una nueva colonia con nombre, tamaño de mapa (0..=3) y semilla aleatoria.
      * @param {number} seed
      * @param {number} size_code
      * @param {string} colony_name
@@ -263,13 +346,23 @@ export class ColonyEngine {
         wasm.colonyengine_setup_colony(this.__wbg_ptr, val2, val3, ptr0, len0);
     }
     /**
+     * Avanza la simulación física y ejecuta la IA Lua 5.5.1 cada 0.25s simulados.
      * @param {number} dt
      */
     step(dt) {
         wasm.colonyengine_step(this.__wbg_ptr, dt);
     }
     /**
-     * Activa o desactiva una profesión en un colono (máximo 5 profesiones)
+     * Alterna fabricación automática continua en una Mesa del Carpintero.
+     * @param {number} bench_id
+     * @returns {boolean}
+     */
+    toggle_bench_auto(bench_id) {
+        const ret = wasm.colonyengine_toggle_bench_auto(this.__wbg_ptr, bench_id);
+        return ret !== 0;
+    }
+    /**
+     * Activa o desactiva una profesión en un colono (máximo 5 profesiones).
      * @param {number} colonist_id
      * @param {number} prof_code
      * @returns {boolean}
@@ -278,10 +371,19 @@ export class ColonyEngine {
         const ret = wasm.colonyengine_toggle_colonist_profession(this.__wbg_ptr, colonist_id, prof_code);
         return ret !== 0;
     }
+    /**
+     * Alterna el progreso automático del Árbol de Enfoque.
+     * @returns {boolean}
+     */
+    toggle_focus_auto() {
+        const ret = wasm.colonyengine_toggle_focus_auto(this.__wbg_ptr);
+        return ret !== 0;
+    }
 }
 if (Symbol.dispose) ColonyEngine.prototype[Symbol.dispose] = ColonyEngine.prototype.free;
 
 /**
+ * Invoca el puntero de función protegido pasado desde JS por `__siltLuaCall`.
  * @param {number} f
  * @param {number} l
  * @param {number} ud

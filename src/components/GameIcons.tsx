@@ -98,3 +98,80 @@ export function IconSticks() {
     </svg>
   );
 }
+
+/** Icono de tablones de madera cepillada */
+export function IconPlank() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+      <rect x="3" y="6" width="18" height="5" rx="1" fill="#d49e5e" stroke="#141818" strokeWidth="1.4" />
+      <rect x="3" y="13" width="18" height="5" rx="1" fill="#bd864a" stroke="#141818" strokeWidth="1.4" />
+      <path d="M6 8.5 H14 M9 15.5 H18" stroke="#7d5027" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Icono de Mesa del Carpintero */
+export function IconBench() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+      <rect x="3" y="7" width="18" height="4.5" rx="1" fill="#d39c5d" stroke="#141818" strokeWidth="1.5" />
+      <path d="M6 11.5 V20 M18 11.5 V20 M7.5 15.5 H16.5" stroke="#85562b" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M7 5 L11 7" stroke="#c8d2d4" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Icono de puerta de madera con herraje */
+export function IconDoor() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+      <rect x="6" y="3" width="12" height="18" rx="1.5" fill="#9c6334" stroke="#141818" strokeWidth="1.5" />
+      <path d="M10 4 V20 M14 4 V20" stroke="#6d411f" strokeWidth="1.2" />
+      <circle cx="15" cy="12" r="1.4" fill="#e5b869" stroke="#141818" strokeWidth="0.9" />
+    </svg>
+  );
+}
+
+/** Icono de suelo de tablones de madera */
+export function IconFloor() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="1.5" fill="#b77f44" stroke="#141818" strokeWidth="1.5" />
+      <path d="M3 9.5 H21 M3 14.5 H21 M11 4 V9.5 M14 9.5 V14.5 M9 14.5 V20" stroke="#6d4520" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
+/** Icono de saco de semillas agrícolas */
+export function IconSeeds() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+      <path d="M8 7 L10 4 H14 L16 7 L18 11 C19 15 17 20 12 20 C7 20 5 15 6 11 Z" fill="#b68a58" stroke="#141818" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M8.5 8 H15.5" stroke="#6d4823" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M12 10 V14 M12 12 L14.5 10.5 M12 13 L9.5 11.5" stroke="#6eb356" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Icono de corona dorada del Líder de la colonia */
+export function IconCrown() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+      <path d="M4 17 L3 8 L8.5 12 L12 6 L15.5 12 L21 8 L20 17 Z" fill="#f0c351" stroke="#141818" strokeWidth="1.5" strokeLinejoin="round" />
+      <rect x="4" y="17" width="16" height="3" rx="1" fill="#c98f2b" stroke="#141818" strokeWidth="1.3" />
+      <circle cx="12" cy="13.5" r="1.2" fill="#e65a4f" />
+    </svg>
+  );
+}
+
+/** Icono de nodo del Árbol de Enfoque */
+export function IconFocus() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+      <circle cx="12" cy="6" r="2.6" fill="#e5b869" stroke="#141818" strokeWidth="1.3" />
+      <circle cx="6.5" cy="17" r="2.5" fill="#8bc27a" stroke="#141818" strokeWidth="1.3" />
+      <circle cx="17.5" cy="17" r="2.5" fill="#8bc27a" stroke="#141818" strokeWidth="1.3" />
+      <path d="M11 8.4 L7.5 14.6 M13 8.4 L16.5 14.6 M9 17 H15" stroke="#d8caa4" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}

@@ -4,7 +4,7 @@ Este archivo resume las invariantes técnicas críticas para modificar **Silt & 
 
 ## 1. Cadena de Compilación y Versiones
 
-- **Rust**: `1.100.1` (`edition = "2024"`), target `wasm32-unknown-unknown`, empaquetado con `wasm-pack 0.13.1` hacia `src/wasm-pkg/`.
+- **Rust**: `1.100.1` (`edition = "2024"`), target `wasm32-unknown-unknown`, empaquetado con `wasm-pack 0.13.1` hacia `src/wasm-pkg/`. *(Nota Rust 2024: `gen` es palabra reservada, por lo que el módulo de generación se llama `worldgen.rs`).*
 - **Lua**: `5.5.1` (código fuente `.c` y cabeceras `.h` oficiales en `engine-wasm/vendor/lua-5.5.1/`, sin `lua.c`/`luac.c`).
 - **Compilador C**: `clang` con `--target=wasm32-unknown-unknown` invocado desde `engine-wasm/build.rs`.
 - **Frontend**: React `19.0.1` + TypeScript + Vite `8.3` + Tailwind CSS `4.3`.
@@ -20,40 +20,33 @@ Este archivo resume las invariantes técnicas críticas para modificar **Silt & 
    . "$HOME/.cargo/env" && wasm-pack build engine-wasm --target web --out-dir ../src/wasm-pkg --release
    ```
 
-## 3. Reglas de Simulación Autónoma, Herramientas, Paredes, Cultivos y Pixel Art
+## 3. Reglas de Simulación Autónoma, Carpintería, Estadísticas y Pixel Art
 
-- **Sin control manual de desplazamiento**: `click_screen(sx, sy)` en `lib.rs` únicamente selecciona/inspecciona colonos, objetos del piso, props o parcelas de cultivo (`selected_farm_tile`), y limpia `selected_colonist_id` al hacer clic fuera. Toda locomoción y asignación de tareas ocurre dentro de `lua_vm.rs` + `world.rs`.
-- **Cercanía al spawn y anti-bloqueo**:
-  - Cada colono guarda `(home_x, home_y)`; `COLONIST_WANDER_RADIUS = 175.0`, `COLONIST_HOME_LEASH_RADIUS = 250.0` y las búsquedas autónomas están acotadas en radio (`480.0`) para no cruzar el mapa innecesariamente.
-  - `stuck_timer` libera reservas atascadas tras `2.6s` sin progreso y retorna a `Idle` (`idle_timer >= 0.75` dispara un paseo corto dentro del radio hogareño). En Lua, `DEFAULT_COLONY_LUA` usa guardas secuenciales `local assigned = false` y contadores `free_wall_blueprints`, `free_farm_tasks`, `free_loose_items`.
-- **Biomas espaciales regionales (`TileBiome`) y especies de madera**:
-  - Cada mapa genera regiones espaciales (`OakForest`, `PineTaiga`, `WillowSwamp`, `PalmCoast`, `RockyHighland`) mediante FBM de baja frecuencia. Los árboles y troncos sueltos heredan su especie (`FloorItemKind::Wood`, `WoodPine`, `WoodWillow`, `WoodPalm`), todos contabilizados en `wood` y utilizables para construir paredes.
-- **Corte de arbustos (`CutShrub` / `designate_work_screen(..., 3)`)**:
-  - `PropKind::Shrub` designados se talan en `CutShrub`, desaparecen del mapa y generan `FloorItemKind::Sticks` (`Palos`), sumados a `world.sticks` al almacenarse.
-- **Compatibilidad estricta herramienta ↔ labor (`tool_compatible_with_intent`)**:
-  - `GatherWood` solo permite `ToolKind::Axe | ToolKind::None` (nunca con `Pickaxe`, `Hoe`, `Shovel` o `Sword`).
-  - `GatherStone` solo permite `ToolKind::Pickaxe | ToolKind::None` (nunca con `Axe`, `Hoe`, `Shovel` o `Sword`).
-  - `CutShrub` permite `ToolKind::Axe | ToolKind::Sword | ToolKind::Hoe | ToolKind::None`.
-  - `TendFarm` solo permite `ToolKind::Hoe | ToolKind::Shovel | ToolKind::None`.
-  - Esta invariante se aplica tanto en `lua_colony_command` (`lua_vm.rs`) como en `step_simulation` (`world.rs`).
-- **Sueño por agotamiento**:
-  - Cuando `col.energy <= 0.01`, `world.rs` interrumpe cualquier orden, libera reservas en `floor_items` / `walls` / `farm_plots`, suelta cualquier ítem acarreado en el suelo, activa `ColonistIntent::Sleep` (`ColonistAnim::Sleep` acostado sobre petate) y recupera energía hasta `1.0`.
-- **Paredes conectadas de troncos (`WallState` / `WOOD_WALL_COST = 3` / `16` máscaras NESW)**:
-  - Los planos `WallState::WoodBlueprint` se colocan en terreno firme libre y pasan a `WallState::WoodWall` al completarse con `3` unidades de cualquier madera (`is_wood()`). Tanto planos como muros calculan `wall_connection_mask(gx, gy)` (`N=1, E=2, S=4, W=8`) para unir troncos cilíndricos sin costuras; bloquean el BFS y se demuelen con `- Zona`.
-- **Zonas de cultivo (`CropKind::Potato = 0` Papas, `CropKind::Carrot = 1` Zanahorias)**:
-  - Etapas: `Untilled -> Planted -> Growing -> Mature`. Al cosechar (`TendFarm`), el colono recoge `3` unidades de `FloorItemKind::Potato` (`8`) o `FloorItemKind::Carrot` (`9`).
-- **Estado inicial limpio de colonia**:
-  - `selected_colonist_id = None` y `selected_farm_tile = None` al fundar la colonia; el refugio se ubica en un valle con suficiente cobertura `TileKind::Earth` alrededor.
-  - `storage_cells_count = 0` al inicio; árboles, menas y arbustos nacen con `designated = false`.
-- **Tamaños de mapa dinámicos (`map_size_code`: `0..=3`)**: `0=32×32` (5 colonos), `1=44×44` (6 colonos), `2=64×64` (8 colonos), `3=88×88` (10 colonos).
-- **Optimización móvil y PC**:
-  - `Colonist::frames` usa caché perezosa de 96 ranuras (`Vec<Option<Sprite>>`); `World` reutiliza `bfs_parent`, `bfs_queue`, `waypoints_scratch`, `draw_list_scratch` y caché de waypoint (`wp_refresh_timer`); `blit_sprite` usa punto fijo `16.16` entero.
-- **Resoluciones de sprites en `pixel_art.rs`**:
-  - **64×64 px**: Tierra (4), Piedra (4), Mar (4), Árboles (4 especies), Refugio (2), Tierra labrada, Papas/Zanahorias (3 etapas), `wall_wood_variants[0..16]` y `wall_blueprint_variants[0..16]`.
-  - **48×48 px**: Colonos humanos (`Idle`, `Walk`, `Work`, `Carry`, `Swim`, `Sleep`; `carry_kind: 0..=13`), Arbustos (3), Menas (3), Recursos (Roble, Pino, Sauce, Palma, Palos, Piedra, Bayas, Papas, Zanahorias) y 5 Herramientas (incluyendo **Pala** y **Hacha** rediseñadas).
-- **Hoja Atlas PNG (`export_atlas_png`)**: `592×548` px (incluye tira conectada de troncos en fila 7); `export_world_png` colorea biomas regionales, almacenamiento, cultivos y paredes.
+- **Arquitectura modular del mundo (`engine-wasm/src/world/`)**:
+  - `mod.rs` (estado `World`, `release_colonist_reservations`, `recount_storage_totals`, 23 tests), `types.rs` (costes, recetas, stats, enums), `worldgen.rs` (biomas con *domain warping* `0.036`, arena costera `earth[4]`, bosques densos `grove_mask`, núcleo de refugio `3×3` y `6+6` semillas iniciales), `zones.rs` (almacén, muros, puertas, suelos, mesas, cultivos con consumo de semillas y BFS agrícola), `pathfinding.rs` (BFS reutilizable, puertas transitables y eyección de muros), `sim.rs` (simulación física, entrega personal de órdenes del Líder y bonos), `focus.rs` (6 nodos del Árbol de Enfoque y elección del Líder) y `render.rs` (render 2.5D, *dithering* costero/terreno y corona dorada).
+- **Sin control manual de desplazamiento**: `click_screen(sx, sy)` en `lib.rs` únicamente selecciona colonos, Mesas del Carpintero, objetos, props o cultivos.
+- **Líder electo, entrega personal (`RelayOrder`) y Árbol de Enfoque (`focus.rs`)**:
+  - `LeaderCriterion` (`0=Strongest`, `1=Charismatic`, `2=Enduring`) elige dinámicamente al colono líder según la estadística dominante; si empata, prefiere al primero por índice.
+  - Cuando el jugador designa trabajo (`Talar`, `Minar`, `Cortar`, `Cultivo`, `Pared`, `Puerta`, `Suelo`, `Mesa`), los colonos no líderes quedan con `order_confirmed = false` hasta que el Líder se acerca (`<= 44 px`, acción `RelayOrder`); existe un respaldo temporal de `6.5 s` si algún obstáculo impide acercarse.
+  - `FocusTreeState` acumula XP y avanza entre `6` nodos (`Voto del Líder`, `Voz de Mando`, `Semillero Comunal`, `Marcha Coordinada`, `Ensamble Maestro`, `Cosecha Fértil`) en modo automático (`auto_enabled`) o manual.
+- **Semillas reales y objetos en piso/mano (`carry_kind 0..=20`)**:
+  - Sembrar papas o zanahorias sobre tierra `Untilled` requiere `seed_count_for(crop) > 0`; cada siembra consume `1` semilla, cada cosecha genera `2 + bonus_seed_drop()` semillas, y cortar arbustos tiene `~50%` de probabilidad de soltar una semilla silvestre.
+  - Sprites `48×48`: `Potato` (`8`), `Carrot` (`9`), `PotatoSeed` (`19`), `CarrotSeed` (`20`), visibles en el piso y en las manos del colono.
+- **IA Lua dinámica balanceada (`default_colony.lua` + `colony_api.rs`)**:
+  - `colony.get_stats()` expone `potato_seeds`, `carrot_seeds`, `free_order_targets`, `leader_id`, `leader_criterion` y `workers_*`.
+  - Si `leader_id == colono.id` y `free_order_targets > 0`, `default_colony.lua` interrumpe el ocio del Líder para ejecutar `relay_order`.
+  - `src/engine/luaPresets.ts` importa `default_colony.lua?raw` directamente como única fuente de verdad.
+- **Mesa del Carpintero (`BenchState`, `WOOD_BENCH_COST = 6`, `CraftRecipe` `0..=4`)**:
+  - Recetas: `Planks` (`2->4`), `Cup` (`1->2`), `Bucket` (`2->1`, hasta `+40%` crecimiento agrícola), `Door` (`3->1`), `Barrel` (`3->1`, junto a vasos hasta `+30%` descanso).
+- **Suelos de Tablones (`PLANK_FLOOR_COST = 2`, `+25%` velocidad), Puertas (`WallState::WoodDoor`, apertura `<= 44 px`) y Estadísticas (`3..=10`)**:
+  - `strength` (`3..5` carga y trabajo físico), `speed`, `dexterity`, `endurance`, `charisma` (aura `<= 140 px`).
+- **Resoluciones de sprites en `pixel_art/` y PNG (`592×704`)**:
+  - **64×64 px**: Tierra (`4` + `earth[4]` arena costera), Piedra (`4`), Mar (`4`), Árboles (`4`), Refugio (`2`), Tierra labrada, Papas/Zanahorias (`3` etapas), Paredes (`16`), Puertas, Suelos y Mesa del Carpintero.
+  - **48×48 px**: Colonos humanos (`carry_kind: 0..=20`), Arbustos (`3`), Menas (`3`), Recursos (`0..=20`, incluidas **Semillas de Papa/Zanahoria**), y 5 Herramientas.
+  - `export_atlas_png` mide **`592×704`** px (`9` filas).
 
-## 4. Diseño UI y Formato Horizontal Automático
+## 4. Presentación WebGPU, Canvas 2D y Formato Horizontal
 
-- El juego prioriza **formato horizontal** (`16:9` / landscape) en móvil y escritorio, manteniendo >85% del viewport libre para `<canvas>` (`getContext('2d', { alpha: false })`) y deteniendo `step`/`render_frame` en `paused`.
-- En móvil vertical (`< 768px`), el botón interactivo `portrait-fullscreen-btn` ejecuta `requestLandscapeFullscreen()` (`requestFullscreen({ navigationUI: 'hide' })` + `screen.orientation.lock('landscape')`) al tocarlo para ocultar barras del navegador y pasar automáticamente a horizontal.
+- **Regla crítica de `<canvas>` (`useColonyEngine.ts` + `webgpuRenderer.ts`)**: un `<canvas>` HTML no puede cambiar entre contextos incompatibles una vez adquirido el primero. Por ello **`createWebGpuPresenter(canvas)` DEBE ejecutarse antes de llamar a `canvas.getContext('2d', { alpha: false })`**. Solo si WebGPU no está disponible o falla el adaptador/device se inicializa Canvas 2D (`canvas.dataset.renderer = 'webgpu' | 'canvas2d'`).
+- El juego prioriza **formato horizontal** (`16:9` / landscape) en móvil y escritorio, manteniendo >85% del viewport libre para `<canvas>` y deteniendo `step`/`render_frame` en `paused`.
+- En móvil vertical (`< 768px`), el botón `portrait-fullscreen-btn` ejecuta `requestLandscapeFullscreen()` al tocarlo.

@@ -5,7 +5,7 @@
 use crate::pixel_art::{
     generate_colonist_frame, rgba, ColonistAnim, ColonistAppearance, PixelAtlas, Sprite, ToolKind,
 };
-use crate::world::{CropKind, TileBiome, TileKind, WallState, World, TILE_SIZE};
+use crate::world::{CropKind, FloorState, TileBiome, TileKind, WallState, World, TILE_SIZE};
 
 fn blit_into(dst: &mut [u8], dst_w: usize, dst_h: usize, sp: &Sprite, dx: usize, dy: usize) {
     for sy in 0..sp.h {
@@ -79,7 +79,7 @@ fn encode_rgba_png(w: u32, h: u32, rgba_bytes: &[u8]) -> Vec<u8> {
 /// Renderiza una hoja de sprites .PNG completa con todos los diseños 64x64 y 48x48
 pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
     let w = 592usize;
-    let h = 548usize;
+    let h = 704usize;
     let mut buf = vec![0u8; w * h * 4];
     for px in buf.chunks_exact_mut(4) {
         px[0] = 20;
@@ -163,7 +163,7 @@ pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
         for (a_idx, &(anim, frame, facing, tool)) in anims.iter().enumerate() {
             let x = 16 + a_idx * 56;
             draw_box(&mut buf, w, x - 1, y - 1, 50, 50, cell_border, cell_bg);
-            let carry = ((c_idx * 3 + a_idx) % 14) as u8;
+            let carry = ((c_idx * 3 + a_idx) % 21) as u8;
             let sp = generate_colonist_frame(&app, anim, frame, facing, carry, tool);
             blit_into(&mut buf, w, h, &sp, x, y);
         }
@@ -179,6 +179,45 @@ pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
             draw_box(&mut buf, w, x - 1, 459, 72, 66, cell_border, cell_bg);
         }
         blit_into(&mut buf, w, h, &atlas.wall_wood[mask], x, 460);
+    }
+
+    // Fila 8: Carpintería 64x64 (Mesa, Suelo de tablones, Puerta) + 5 ítems artesanales 48x48
+    let structs_row8 = [
+        &atlas.carpenter_bench[1],
+        &atlas.wood_floor,
+        &atlas.wood_door_h,
+    ];
+    for (si, sp) in structs_row8.iter().enumerate() {
+        let x = 16 + si * 72;
+        draw_box(&mut buf, w, x - 1, 539, 66, 66, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, sp, x, 540);
+    }
+    let craft_items = [
+        &atlas.plank_item,
+        &atlas.cup_item,
+        &atlas.bucket_item,
+        &atlas.door_item,
+        &atlas.barrel_item,
+    ];
+    for (ci, sp) in craft_items.iter().enumerate() {
+        let x = 246 + ci * 64;
+        draw_box(&mut buf, w, x - 1, 547, 50, 50, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, sp, x, 548);
+    }
+
+    // Fila 9: Arena costera (64x64) + Cultivos (48x48) + Semillas (48x48)
+    draw_box(&mut buf, w, 15, 619, 66, 66, cell_border, cell_bg);
+    blit_into(&mut buf, w, h, &atlas.earth[4], 16, 620);
+    let farm_items = [
+        &atlas.crop_items[0],
+        &atlas.crop_items[1],
+        &atlas.seed_items[0],
+        &atlas.seed_items[1],
+    ];
+    for (fi, sp) in farm_items.iter().enumerate() {
+        let x = 98 + fi * 64;
+        draw_box(&mut buf, w, x - 1, 627, 50, 50, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, sp, x, 628);
     }
 
     encode_rgba_png(w as u32, h as u32, &buf)
@@ -205,6 +244,7 @@ pub fn export_world_map_png(world: &World) -> Vec<u8> {
                         rgba(24, 64, 76, 255)
                     }
                 }
+                TileKind::Earth if c.variant == 4 => rgba(210, 186, 134, 255),
                 TileKind::Earth => match c.biome {
                     TileBiome::OakForest => rgba(88, 126, 58, 255),
                     TileBiome::PineTaiga => rgba(64, 102, 74, 255),
@@ -214,6 +254,11 @@ pub fn export_world_map_png(world: &World) -> Vec<u8> {
                 },
                 TileKind::Stone => rgba(112, 120, 124, 255),
             };
+            match world.floors[idx_cell].state {
+                FloorState::WoodPlankBlueprint => col = rgba(164, 146, 102, 255),
+                FloorState::WoodPlank => col = rgba(168, 118, 68, 255),
+                FloorState::None => {}
+            }
             if world.storage_zones[idx_cell] {
                 col = rgba(212, 166, 72, 255);
             } else if world.farm_plots[idx_cell].active {
@@ -223,9 +268,13 @@ pub fn export_world_map_png(world: &World) -> Vec<u8> {
                 };
             }
             match world.walls[idx_cell].state {
-                WallState::WoodBlueprint => col = rgba(126, 178, 214, 255),
+                WallState::WoodBlueprint | WallState::DoorBlueprint => col = rgba(126, 178, 214, 255),
                 WallState::WoodWall => col = rgba(138, 92, 54, 255),
+                WallState::WoodDoor => col = rgba(210, 154, 78, 255),
                 WallState::None => {}
+            }
+            if world.benches.iter().any(|b| b.gx == gx && b.gy == gy) {
+                col = rgba(235, 198, 112, 255);
             }
             for py in 0..scale {
                 for px in 0..scale {

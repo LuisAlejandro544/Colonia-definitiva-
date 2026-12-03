@@ -1,68 +1,149 @@
 /* tslint:disable */
 /* eslint-disable */
 
+/**
+ * Fachada pública del motor compilado a WebAssembly e invocada desde React.
+ */
 export class ColonyEngine {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Cierra la selección actual de colono/objeto/cultivo
+     * Cierra la selección actual de colono/objeto/cultivo/mesa.
      */
     clear_selection(): void;
     /**
-     * Inspecciona colonos o zonas de cultivo al hacer clic; si hace clic afuera, cierra inspectores
+     * Inspecciona colonos, mesas del carpintero o zonas de cultivo al hacer clic.
      */
     click_screen(sx: number, sy: number): void;
     /**
-     * Coloca un plano de pared de madera bajo la posición en pantalla
+     * Coloca un plano de Mesa del Carpintero bajo la posición en pantalla.
+     */
+    designate_carpenter_bench_screen(sx: number, sy: number): boolean;
+    /**
+     * Coloca un plano de puerta de madera transitable bajo la posición en pantalla.
+     */
+    designate_door_screen(sx: number, sy: number): boolean;
+    /**
+     * Coloca un plano de suelo de tablones de madera bajo la posición en pantalla.
+     */
+    designate_floor_screen(sx: number, sy: number): boolean;
+    /**
+     * Coloca un plano de pared de madera bajo la posición en pantalla.
      */
     designate_wall_screen(sx: number, sy: number): boolean;
     /**
-     * Designa tala (mode=1), minado de menas (mode=2), corte de arbustos (mode=3) o desmarca (mode=0)
+     * Designa tala (mode=1), minado de menas (mode=2), corte de arbustos (mode=3) o desmarca (mode=0).
      */
     designate_work_screen(sx: number, sy: number, mode: number): boolean;
+    /**
+     * Compila y activa un nuevo script Lua 5.5.1 sobre el mundo en ejecución.
+     */
     eval_lua(script: string): string;
+    /**
+     * Exporta la hoja de sprites Atlas en formato PNG válido desde Rust.
+     */
     export_atlas_png(): Uint8Array;
+    /**
+     * Exporta la vista cenital del mapa actual en formato PNG válido desde Rust.
+     */
     export_world_png(): Uint8Array;
+    /**
+     * Devuelve la instantánea JSON del estado actual para el HUD React.
+     */
     get_hud_json(): string;
     get_lua_source(): string;
     get_lua_version(): string;
     get_rust_version(): string;
     get_zoom(): number;
+    /**
+     * Inicializa un nuevo motor de colonia con semilla y resolución de framebuffer dadas.
+     */
     constructor(seed: number, width: number, height: number);
+    /**
+     * Desplaza la cámara dentro de los límites válidos del mapa.
+     */
     pan_camera(dx: number, dy: number): void;
     /**
-     * Genera una zona de almacenamiento aleatoria sobre terreno firme
+     * Genera una zona de almacenamiento aleatoria sobre terreno firme.
      */
     place_random_storage_zone(): boolean;
+    /**
+     * Añade o resta encargos manuales a una Mesa del Carpintero.
+     */
+    queue_bench_order(bench_id: number, delta: number): boolean;
+    /**
+     * Regenera el mundo manteniendo tamaño y nombre de colonia con nueva semilla.
+     */
     regenerate_seed(seed: number): void;
+    /**
+     * Renderiza el cuadro actual y devuelve una vista directa al framebuffer RGBA.
+     */
     render_frame(): Uint8ClampedArray;
+    /**
+     * Redimensiona el framebuffer interno del renderizador por software.
+     */
     resize(width: number, height: number): void;
+    /**
+     * Selecciona un colono por su ID y centra la cámara en su posición actual.
+     */
     select_colonist(id: number): void;
+    /**
+     * Cambia la receta activa de una Mesa del Carpintero.
+     */
+    set_bench_recipe(bench_id: number, recipe_code: number): boolean;
+    /**
+     * Centra la cámara en coordenadas absolutas del mundo.
+     */
     set_camera(x: number, y: number): void;
     /**
-     * Cambia el cultivo seleccionado de una parcela o toda su zona conectada
+     * Cambia el cultivo seleccionado de una parcela o toda su zona conectada.
      */
     set_farm_zone_crop(tile_idx: number, crop_code: number, apply_connected: boolean): boolean;
     /**
-     * Marca o actualiza una parcela de cultivo (crop_code: 0=Papas, 1=Zanahorias) bajo el puntero
+     * Marca o actualiza una parcela de cultivo (`crop_code`: 0=Papas, 1=Zanahorias) bajo el puntero.
      */
     set_farm_zone_screen(sx: number, sy: number, crop_code: number): boolean;
     /**
-     * Marca o elimina una celda de Zona de Almacenamiento bajo la posición en pantalla
+     * Selecciona manualmente el nodo activo en el Árbol de Enfoque.
+     */
+    set_focus_target(node_id: number): boolean;
+    /**
+     * Cambia el criterio de elección del Líder (0=Fuerte, 1=Carismático, 2=Resistente).
+     */
+    set_leader_criterion(criterion_code: number): boolean;
+    /**
+     * Marca o elimina una celda de Zona de Almacenamiento bajo la posición en pantalla.
      */
     set_storage_zone_screen(sx: number, sy: number, active: boolean): boolean;
+    /**
+     * Ajusta el nivel de zoom acotado al rango pixel-perfect soportado.
+     */
     set_zoom(z: number): void;
     /**
-     * Crea una nueva colonia con nombre, tamaño de mapa (0..=3) y semilla aleatoria
+     * Crea una nueva colonia con nombre, tamaño de mapa (0..=3) y semilla aleatoria.
      */
     setup_colony(seed: number, size_code: number, colony_name: string): void;
+    /**
+     * Avanza la simulación física y ejecuta la IA Lua 5.5.1 cada 0.25s simulados.
+     */
     step(dt: number): void;
     /**
-     * Activa o desactiva una profesión en un colono (máximo 5 profesiones)
+     * Alterna fabricación automática continua en una Mesa del Carpintero.
+     */
+    toggle_bench_auto(bench_id: number): boolean;
+    /**
+     * Activa o desactiva una profesión en un colono (máximo 5 profesiones).
      */
     toggle_colonist_profession(colonist_id: number, prof_code: number): boolean;
+    /**
+     * Alterna el progreso automático del Árbol de Enfoque.
+     */
+    toggle_focus_auto(): boolean;
 }
 
+/**
+ * Invoca el puntero de función protegido pasado desde JS por `__siltLuaCall`.
+ */
 export function wasm_call_lua_pfunc(f: number, l: number, ud: number): void;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -72,6 +153,9 @@ export interface InitOutput {
     readonly __wbg_colonyengine_free: (a: number, b: number) => void;
     readonly colonyengine_clear_selection: (a: number) => void;
     readonly colonyengine_click_screen: (a: number, b: number, c: number) => void;
+    readonly colonyengine_designate_carpenter_bench_screen: (a: number, b: number, c: number) => number;
+    readonly colonyengine_designate_door_screen: (a: number, b: number, c: number) => number;
+    readonly colonyengine_designate_floor_screen: (a: number, b: number, c: number) => number;
     readonly colonyengine_designate_wall_screen: (a: number, b: number, c: number) => number;
     readonly colonyengine_designate_work_screen: (a: number, b: number, c: number, d: number) => number;
     readonly colonyengine_eval_lua: (a: number, b: number, c: number) => [number, number];
@@ -85,18 +169,24 @@ export interface InitOutput {
     readonly colonyengine_new: (a: number, b: number, c: number) => number;
     readonly colonyengine_pan_camera: (a: number, b: number, c: number) => void;
     readonly colonyengine_place_random_storage_zone: (a: number) => number;
+    readonly colonyengine_queue_bench_order: (a: number, b: number, c: number) => number;
     readonly colonyengine_regenerate_seed: (a: number, b: number) => void;
     readonly colonyengine_render_frame: (a: number) => any;
     readonly colonyengine_resize: (a: number, b: number, c: number) => void;
     readonly colonyengine_select_colonist: (a: number, b: number) => void;
+    readonly colonyengine_set_bench_recipe: (a: number, b: number, c: number) => number;
     readonly colonyengine_set_camera: (a: number, b: number, c: number) => void;
     readonly colonyengine_set_farm_zone_crop: (a: number, b: number, c: number, d: number) => number;
     readonly colonyengine_set_farm_zone_screen: (a: number, b: number, c: number, d: number) => number;
+    readonly colonyengine_set_focus_target: (a: number, b: number) => number;
+    readonly colonyengine_set_leader_criterion: (a: number, b: number) => number;
     readonly colonyengine_set_storage_zone_screen: (a: number, b: number, c: number, d: number) => number;
     readonly colonyengine_set_zoom: (a: number, b: number) => void;
     readonly colonyengine_setup_colony: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly colonyengine_step: (a: number, b: number) => void;
+    readonly colonyengine_toggle_bench_auto: (a: number, b: number) => number;
     readonly colonyengine_toggle_colonist_profession: (a: number, b: number, c: number) => number;
+    readonly colonyengine_toggle_focus_auto: (a: number) => number;
     readonly rust_abort: () => void;
     readonly rust_alloc: (a: number) => number;
     readonly rust_f64_acos: (a: number) => number;
