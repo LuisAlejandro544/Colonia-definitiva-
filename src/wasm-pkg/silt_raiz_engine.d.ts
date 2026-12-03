@@ -8,13 +8,17 @@ export class ColonyEngine {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Cierra la selección actual de colono/objeto/cultivo/mesa.
+     * Cierra la selección actual de colono/objeto/cultivo/mesa/muro/suelo/estructura.
      */
     clear_selection(): void;
     /**
-     * Inspecciona colonos, mesas del carpintero o zonas de cultivo al hacer clic.
+     * Inspecciona colonos, mesas, objetos del piso, estructuras, muros/puertas, props, cultivos o suelos al hacer clic.
      */
     click_screen(sx: number, sy: number): void;
+    /**
+     * Ejecuta la construcción/designación al soltar el arrastre (línea ortogonal, caja o loseta única).
+     */
+    commit_drag_brush(tool_code: number, x0: number, y0: number, x1: number, y1: number, crop_code: number): boolean;
     /**
      * Coloca un plano de Mesa del Carpintero bajo la posición en pantalla.
      */
@@ -27,6 +31,14 @@ export class ColonyEngine {
      * Coloca un plano de suelo de tablones de madera bajo la posición en pantalla.
      */
     designate_floor_screen(sx: number, sy: number): boolean;
+    /**
+     * Coloca un plano de Mesa de Cantero bajo la posición en pantalla.
+     */
+    designate_mason_bench_screen(sx: number, sy: number): boolean;
+    /**
+     * Coloca un plano de Horno de piedra (`is_statue=false`) o Estatua tallada (`is_statue=true`).
+     */
+    designate_structure_screen(sx: number, sy: number, is_statue: boolean): boolean;
     /**
      * Coloca un plano de pared de madera bajo la posición en pantalla.
      */
@@ -43,6 +55,10 @@ export class ColonyEngine {
      * Exporta la hoja de sprites Atlas en formato PNG válido desde Rust.
      */
     export_atlas_png(): Uint8Array;
+    /**
+     * Genera una miniatura .PNG para la pantalla de creación de partida.
+     */
+    export_preview_png(seed: number, size_code: number, biome_guide: number): Uint8Array;
     /**
      * Exporta la vista cenital del mapa actual en formato PNG válido desde Rust.
      */
@@ -68,7 +84,7 @@ export class ColonyEngine {
      */
     place_random_storage_zone(): boolean;
     /**
-     * Añade o resta encargos manuales a una Mesa del Carpintero.
+     * Añade o resta encargos manuales a una Mesa artesanal.
      */
     queue_bench_order(bench_id: number, delta: number): boolean;
     /**
@@ -84,17 +100,29 @@ export class ColonyEngine {
      */
     resize(width: number, height: number): void;
     /**
+     * Devuelve el índice de loseta X bajo las coordenadas de pantalla.
+     */
+    screen_to_tile_x(sx: number, sy: number): number;
+    /**
+     * Devuelve el índice de loseta Y bajo las coordenadas de pantalla.
+     */
+    screen_to_tile_y(sx: number, sy: number): number;
+    /**
      * Selecciona un colono por su ID y centra la cámara en su posición actual.
      */
     select_colonist(id: number): void;
     /**
-     * Cambia la receta activa de una Mesa del Carpintero.
+     * Cambia la receta activa de una Mesa del Carpintero o Cantero.
      */
     set_bench_recipe(bench_id: number, recipe_code: number): boolean;
     /**
      * Centra la cámara en coordenadas absolutas del mundo.
      */
     set_camera(x: number, y: number): void;
+    /**
+     * Actualiza o cancela la previsualización de arrastre estilo RimWorld en el motor.
+     */
+    set_drag_preview(active: boolean, tool_code: number, x0: number, y0: number, x1: number, y1: number): void;
     /**
      * Cambia el cultivo seleccionado de una parcela o toda su zona conectada.
      */
@@ -112,6 +140,10 @@ export class ColonyEngine {
      */
     set_leader_criterion(criterion_code: number): boolean;
     /**
+     * Marca una parcela de tierra para plantar un brote de árbol (`species >= 4` infiere del bioma).
+     */
+    set_sapling_zone_screen(sx: number, sy: number, species: number): boolean;
+    /**
      * Marca o elimina una celda de Zona de Almacenamiento bajo la posición en pantalla.
      */
     set_storage_zone_screen(sx: number, sy: number, active: boolean): boolean;
@@ -124,11 +156,15 @@ export class ColonyEngine {
      */
     setup_colony(seed: number, size_code: number, colony_name: string): void;
     /**
+     * Crea una nueva colonia permitiendo una guía opcional de bioma/terreno (0=Auto, 1..=6).
+     */
+    setup_colony_guided(seed: number, size_code: number, biome_guide: number, colony_name: string): void;
+    /**
      * Avanza la simulación física y ejecuta la IA Lua 5.5.1 cada 0.25s simulados.
      */
     step(dt: number): void;
     /**
-     * Alterna fabricación automática continua en una Mesa del Carpintero.
+     * Alterna fabricación automática continua en una Mesa artesanal.
      */
     toggle_bench_auto(bench_id: number): boolean;
     /**
@@ -142,6 +178,11 @@ export class ColonyEngine {
 }
 
 /**
+ * Genera una previsualización PNG rápida del mundo sin instanciar aún la partida.
+ */
+export function preview_world_png(seed: number, size_code: number, biome_guide: number): Uint8Array;
+
+/**
  * Invoca el puntero de función protegido pasado desde JS por `__siltLuaCall`.
  */
 export function wasm_call_lua_pfunc(f: number, l: number, ud: number): void;
@@ -153,13 +194,17 @@ export interface InitOutput {
     readonly __wbg_colonyengine_free: (a: number, b: number) => void;
     readonly colonyengine_clear_selection: (a: number) => void;
     readonly colonyengine_click_screen: (a: number, b: number, c: number) => void;
+    readonly colonyengine_commit_drag_brush: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly colonyengine_designate_carpenter_bench_screen: (a: number, b: number, c: number) => number;
     readonly colonyengine_designate_door_screen: (a: number, b: number, c: number) => number;
     readonly colonyengine_designate_floor_screen: (a: number, b: number, c: number) => number;
+    readonly colonyengine_designate_mason_bench_screen: (a: number, b: number, c: number) => number;
+    readonly colonyengine_designate_structure_screen: (a: number, b: number, c: number, d: number) => number;
     readonly colonyengine_designate_wall_screen: (a: number, b: number, c: number) => number;
     readonly colonyengine_designate_work_screen: (a: number, b: number, c: number, d: number) => number;
     readonly colonyengine_eval_lua: (a: number, b: number, c: number) => [number, number];
     readonly colonyengine_export_atlas_png: (a: number) => [number, number];
+    readonly colonyengine_export_preview_png: (a: number, b: number, c: number, d: number) => [number, number];
     readonly colonyengine_export_world_png: (a: number) => [number, number];
     readonly colonyengine_get_hud_json: (a: number) => [number, number];
     readonly colonyengine_get_lua_source: (a: number) => [number, number];
@@ -173,20 +218,26 @@ export interface InitOutput {
     readonly colonyengine_regenerate_seed: (a: number, b: number) => void;
     readonly colonyengine_render_frame: (a: number) => any;
     readonly colonyengine_resize: (a: number, b: number, c: number) => void;
+    readonly colonyengine_screen_to_tile_x: (a: number, b: number, c: number) => number;
+    readonly colonyengine_screen_to_tile_y: (a: number, b: number, c: number) => number;
     readonly colonyengine_select_colonist: (a: number, b: number) => void;
     readonly colonyengine_set_bench_recipe: (a: number, b: number, c: number) => number;
     readonly colonyengine_set_camera: (a: number, b: number, c: number) => void;
+    readonly colonyengine_set_drag_preview: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly colonyengine_set_farm_zone_crop: (a: number, b: number, c: number, d: number) => number;
     readonly colonyengine_set_farm_zone_screen: (a: number, b: number, c: number, d: number) => number;
     readonly colonyengine_set_focus_target: (a: number, b: number) => number;
     readonly colonyengine_set_leader_criterion: (a: number, b: number) => number;
+    readonly colonyengine_set_sapling_zone_screen: (a: number, b: number, c: number, d: number) => number;
     readonly colonyengine_set_storage_zone_screen: (a: number, b: number, c: number, d: number) => number;
     readonly colonyengine_set_zoom: (a: number, b: number) => void;
     readonly colonyengine_setup_colony: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly colonyengine_setup_colony_guided: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly colonyengine_step: (a: number, b: number) => void;
     readonly colonyengine_toggle_bench_auto: (a: number, b: number) => number;
     readonly colonyengine_toggle_colonist_profession: (a: number, b: number, c: number) => number;
     readonly colonyengine_toggle_focus_auto: (a: number) => number;
+    readonly preview_world_png: (a: number, b: number, c: number) => [number, number];
     readonly rust_abort: () => void;
     readonly rust_alloc: (a: number) => number;
     readonly rust_f64_acos: (a: number) => number;

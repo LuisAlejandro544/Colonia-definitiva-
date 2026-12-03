@@ -20,33 +20,33 @@ Este archivo resume las invariantes técnicas críticas para modificar **Silt & 
    . "$HOME/.cargo/env" && wasm-pack build engine-wasm --target web --out-dir ../src/wasm-pkg --release
    ```
 
-## 3. Reglas de Simulación Autónoma, Carpintería, Estadísticas y Pixel Art
+## 3. Reglas de Simulación Autónoma, Carpintería, Cantería, Reforestación y Pixel Art
 
 - **Arquitectura modular del mundo (`engine-wasm/src/world/`)**:
-  - `mod.rs` (estado `World`, `release_colonist_reservations`, `recount_storage_totals`, 23 tests), `types.rs` (costes, recetas, stats, enums), `worldgen.rs` (biomas con *domain warping* `0.036`, arena costera `earth[4]`, bosques densos `grove_mask`, núcleo de refugio `3×3` y `6+6` semillas iniciales), `zones.rs` (almacén, muros, puertas, suelos, mesas, cultivos con consumo de semillas y BFS agrícola), `pathfinding.rs` (BFS reutilizable, puertas transitables y eyección de muros), `sim.rs` (simulación física, entrega personal de órdenes del Líder y bonos), `focus.rs` (6 nodos del Árbol de Enfoque y elección del Líder) y `render.rs` (render 2.5D, *dithering* costero/terreno y corona dorada).
-- **Sin control manual de desplazamiento**: `click_screen(sx, sy)` en `lib.rs` únicamente selecciona colonos, Mesas del Carpintero, objetos, props o cultivos.
+  - `mod.rs` (estado `World`, `release_colonist_reservations`, `recount_storage_totals`, tests unitarios), `types.rs` (costes, recetas `0..=7`, `BenchKind::Carpenter | Mason`, stats, 8 profesiones incluyendo `Mason`), `worldgen.rs` (`contrast_fbm_2d`, guía opcional de terreno `0..=6`, mares costeros y `1..=5` lagos interiores, menas de piedra y carbón, bosques densos `grove_mask`, núcleo `3×3`, `6+6` semillas y `4` brotes iniciales), `zones.rs` (almacén, muros, puertas, suelos, mesas de carpintero/cantero, hornos/estatuas, cultivos y parcelas de reforestación), `pathfinding.rs` (BFS reutilizable, puertas transitables y eyección de muros), `sim.rs` (simulación física, entrega personal de órdenes del Líder, aura de estatua, calor de horno, crecimiento arbóreo en 3 etapas), `focus.rs` (6 nodos del Árbol de Enfoque y elección del Líder) y `render.rs` (render 2.5D, *dithering* costero/terreno, lagos, corona dorada y árboles por etapa).
+- **Sin control manual de desplazamiento**: `click_screen(sx, sy)` en `lib.rs` únicamente selecciona colonos, Mesas (Carpintero/Cantero), objetos, props o cultivos. El gesto multitáctil de pellizco (`useCanvasControls.ts` + `computePinchZoom`) solo modifica el zoom de cámara.
 - **Líder electo, entrega personal (`RelayOrder`) y Árbol de Enfoque (`focus.rs`)**:
   - `LeaderCriterion` (`0=Strongest`, `1=Charismatic`, `2=Enduring`) elige dinámicamente al colono líder según la estadística dominante; si empata, prefiere al primero por índice.
-  - Cuando el jugador designa trabajo (`Talar`, `Minar`, `Cortar`, `Cultivo`, `Pared`, `Puerta`, `Suelo`, `Mesa`), los colonos no líderes quedan con `order_confirmed = false` hasta que el Líder se acerca (`<= 44 px`, acción `RelayOrder`); existe un respaldo temporal de `6.5 s` si algún obstáculo impide acercarse.
-  - `FocusTreeState` acumula XP y avanza entre `6` nodos (`Voto del Líder`, `Voz de Mando`, `Semillero Comunal`, `Marcha Coordinada`, `Ensamble Maestro`, `Cosecha Fértil`) en modo automático (`auto_enabled`) o manual.
-- **Semillas reales y objetos en piso/mano (`carry_kind 0..=20`)**:
-  - Sembrar papas o zanahorias sobre tierra `Untilled` requiere `seed_count_for(crop) > 0`; cada siembra consume `1` semilla, cada cosecha genera `2 + bonus_seed_drop()` semillas, y cortar arbustos tiene `~50%` de probabilidad de soltar una semilla silvestre.
-  - Sprites `48×48`: `Potato` (`8`), `Carrot` (`9`), `PotatoSeed` (`19`), `CarrotSeed` (`20`), visibles en el piso y en las manos del colono.
+  - Cuando el jugador designa trabajo (`Talar`, `Minar`, `Cortar`, `Plantar`, `Cultivo`, `Pared`, `Puerta`, `Suelo`, `Mesa`, `Cantero`, `Horno`, `Estatua`), los colonos no líderes quedan con `order_confirmed = false` hasta que el Líder se acerca (`<= 44 px`, acción `RelayOrder`); existe respaldo temporal de `6.5 s` si algún obstáculo impide acercarse.
+  - `FocusTreeState` acumula XP y avanza entre `6` nodos en modo automático (`auto_enabled`) o manual.
+- **Carbón, Cantería (`Masón`), Hornos sin Carbón, Objetos Fabricados y Brotes (`carry_kind 0..=26`)**:
+  - Menas de carbón entregan `Coal` (`21`), el cincel `ToolKind::Chisel` acelera la cantería en **Mesa de Cantero** (`MASON_BENCH_STONE_COST = 5`) para recetas `5..=7`: **Ladrillos** (`2 Piedra -> 4 Ladrillos`), **Horno** (`4 Ladrillos -> 1 Horno`, `FURNACE_COAL_COST = 0`) y **Estatua** (`5 Ladrillos -> 1 Estatua`). Todas las mesas nuevas arrancan con `auto_craft = false, queued_orders = 0`.
+  - **Hornos** (`+18%` descanso) y **Estatuas** (`+12%` aura moral/trabajo cercana) se emplazan con `designate_structure_screen` / `commit_drag_brush` y exigen **`FurnaceItem`** o **`StatueItem`** en almacén (sin atajo con ladrillos crudos).
+  - **Reforestación persistente (`TreeSapling = 25`)**: `set_sapling_zone_screen` marca parcelas `Plantar` cuya bandera `active` **no se borra** cuando el brote madura en `PropKind::Tree`; mientras haya árbol vivo en la loseta (`has_tree_on_tile`), Lua la omite y vuelve a plantarla tras la tala.
+- **Durabilidad, Manual de Objetos y Arrastre Táctico estilo RimWorld**:
+  - `FloorItem`, `WallCell`, `FloorCell`, `CarpenterBench` y `StructureCell` registran `durability`/`max_durability`; fabricar en una mesa desgasta `-1` punto hasta mínimo `1`. `click_screen` inspecciona colonos, mesas, objetos, estructuras, muros/puertas, props, parcelas y suelos, exponiendo `selectedObject` en `hud_snapshot.rs` para `ObjectManualInspector.tsx`.
+  - `screen_to_tile_x/y`, `set_drag_preview` y `commit_drag_brush` implementan trazado ortogonal (`Pared`, `Puerta`), rectangular (`Suelo`, zonas, cultivos, brotes y órdenes) y loseta única (`Mesa`, `Cantero`, `Horno`, `Estatua`) con cancelación inmediata al pellizcar con dos dedos.
 - **IA Lua dinámica balanceada (`default_colony.lua` + `colony_api.rs`)**:
-  - `colony.get_stats()` expone `potato_seeds`, `carrot_seeds`, `free_order_targets`, `leader_id`, `leader_criterion` y `workers_*`.
-  - Si `leader_id == colono.id` y `free_order_targets > 0`, `default_colony.lua` interrumpe el ocio del Líder para ejecutar `relay_order`.
+  - `colony.get_stats()` expone `coal`, `stone_bricks`, `crafted_furnaces`, `crafted_statues`, `tree_saplings`, `free_mason_bench_blueprints`, `free_furnace_blueprints`, `free_statue_blueprints`, `free_craft_benches`, `free_mason_craft_benches`, `free_sapling_tasks`, `free_order_targets` y contadores `workers_*`.
   - `src/engine/luaPresets.ts` importa `default_colony.lua?raw` directamente como única fuente de verdad.
-- **Mesa del Carpintero (`BenchState`, `WOOD_BENCH_COST = 6`, `CraftRecipe` `0..=4`)**:
-  - Recetas: `Planks` (`2->4`), `Cup` (`1->2`), `Bucket` (`2->1`, hasta `+40%` crecimiento agrícola), `Door` (`3->1`), `Barrel` (`3->1`, junto a vasos hasta `+30%` descanso).
-- **Suelos de Tablones (`PLANK_FLOOR_COST = 2`, `+25%` velocidad), Puertas (`WallState::WoodDoor`, apertura `<= 44 px`) y Estadísticas (`3..=10`)**:
-  - `strength` (`3..5` carga y trabajo físico), `speed`, `dexterity`, `endurance`, `charisma` (aura `<= 140 px`).
-- **Resoluciones de sprites en `pixel_art/` y PNG (`592×704`)**:
-  - **64×64 px**: Tierra (`4` + `earth[4]` arena costera), Piedra (`4`), Mar (`4`), Árboles (`4`), Refugio (`2`), Tierra labrada, Papas/Zanahorias (`3` etapas), Paredes (`16`), Puertas, Suelos y Mesa del Carpintero.
-  - **48×48 px**: Colonos humanos (`carry_kind: 0..=20`), Arbustos (`3`), Menas (`3`), Recursos (`0..=20`, incluidas **Semillas de Papa/Zanahoria**), y 5 Herramientas.
-  - `export_atlas_png` mide **`592×704`** px (`9` filas).
+- **Resoluciones de sprites en `pixel_art/` y PNG (`592×848`)**:
+  - **64×64 px**: Tierra (`4` + arena costera `earth[4]`), Piedra (`4`), Mar/Lagos (`4`), Árboles en 3 etapas (`trees_small`, `trees_medium`, `trees`), Refugio (`2`), Paredes 2.5D con zócalo (`16`), Puertas, Suelos, Mesa del Carpintero, Mesa de Cantero, Horno y Estatua.
+  - **48×48 px**: Colonos humanos (`carry_kind: 0..=26`), Arbustos (`3`), Menas de piedra y carbón, Recursos (`0..=26`: semillas, carbón, ladrillos, brotes, etc.) y 6 Herramientas (`Shovel`, `Pickaxe`, `Sword`, `Axe`, `Hoe`, `Chisel`).
+  - `export_atlas_png` mide **`592×848`** px (`11` filas). Peso actual del binario WASM release: **`894,515` bytes (`874 KiB`, `308,030` bytes con gzip)**.
 
 ## 4. Presentación WebGPU, Canvas 2D y Formato Horizontal
 
 - **Regla crítica de `<canvas>` (`useColonyEngine.ts` + `webgpuRenderer.ts`)**: un `<canvas>` HTML no puede cambiar entre contextos incompatibles una vez adquirido el primero. Por ello **`createWebGpuPresenter(canvas)` DEBE ejecutarse antes de llamar a `canvas.getContext('2d', { alpha: false })`**. Solo si WebGPU no está disponible o falla el adaptador/device se inicializa Canvas 2D (`canvas.dataset.renderer = 'webgpu' | 'canvas2d'`).
-- El juego prioriza **formato horizontal** (`16:9` / landscape) en móvil y escritorio, manteniendo >85% del viewport libre para `<canvas>` y deteniendo `step`/`render_frame` en `paused`.
+- El `<canvas>` utiliza `touch-none` (`touch-action: none`) para que el navegador móvil entregue eventos multipuntero limpios al arrastre RimWorld y al gesto de pellizco (`computePinchZoom`).
+- En dispositivos táctiles (`(pointer: coarse)`), `CameraDpad` arranca oculto por defecto y puede mostrarse u ocultarse desde `PauseModal.tsx`.
 - En móvil vertical (`< 768px`), el botón `portrait-fullscreen-btn` ejecuta `requestLandscapeFullscreen()` al tocarlo.

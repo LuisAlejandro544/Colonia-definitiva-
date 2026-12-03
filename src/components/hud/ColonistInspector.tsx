@@ -16,7 +16,7 @@ interface ColonistInspectorProps {
   onToggleProfession: (colonistId: number, profCode: number) => void;
 }
 
-/** Muestra el estado autónomo de un colono, sus 5 atributos reales y hasta 5 de las 7 profesiones. */
+/** Muestra el estado autónomo de un colono, sus 5 atributos reales y hasta 5 de las 8 profesiones. */
 export function ColonistInspector({
   colonist,
   onCycleColonist,
@@ -160,7 +160,7 @@ export function ColonistInspector({
           })}
         </div>
 
-        {/* Selector compacto de las 7 profesiones (tope 5 por colono) */}
+        {/* Selector compacto de las 8 profesiones (tope 5 por colono) */}
         <div className="flex flex-wrap gap-1 pt-0.5">
           {ALL_PROFESSIONS.map((def) => {
             const active = colonist.professions.some((p) => p.code === def.code);

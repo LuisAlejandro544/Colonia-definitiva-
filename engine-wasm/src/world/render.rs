@@ -4,8 +4,8 @@
 use crate::pixel_art::{rgba, ColonistAnim, Sprite};
 
 use super::types::{
-    BenchState, CropKind, CropStage, FloorItemKind, FloorState, PropKind, TileKind, WallState,
-    TILE_SIZE,
+    BenchKind, BenchState, CropKind, CropStage, FloorItemKind, FloorState, PropKind,
+    StructureState, TileKind, WallState, TILE_SIZE,
 };
 use super::World;
 
@@ -51,7 +51,7 @@ impl World {
                 let wy = (ty * TILE_SIZE) as f32;
                 blit_sprite(&mut self.framebuffer, w, h, sprite, wx, wy, view_l, view_t, zoom);
 
-                // Transición orgánica punteada entre variantes distintas de Tierra (arena costera, lodo, césped)
+                // Transición orgánica suave entre variantes distintas de Tierra (arena costera, lodo, césped)
                 if cell.kind == TileKind::Earth {
                     if (utx + 1) < self.grid_w {
                         let east = self.tiles[uty * self.grid_w + (utx + 1)];
@@ -59,8 +59,8 @@ impl World {
                             let ecol = earth_variant_tint(east.variant);
                             for step in 0..8 {
                                 let py_off = step as f32 * 8.0 + ((utx * 5 + step * 3) % 4) as f32;
-                                let px_off = 61.0 - ((step + uty) % 2) as f32 * 2.0;
-                                fill_world_rect(&mut self.framebuffer, w, h, wx + px_off, wy + py_off, 3.0, 5.0, ecol, view_l, view_t, zoom);
+                                let px_off = 61.5 - ((step + uty) % 2) as f32 * 2.0;
+                                fill_world_rect(&mut self.framebuffer, w, h, wx + px_off, wy + py_off, 2.5, 4.0, ecol, view_l, view_t, zoom);
                             }
                         }
                     }
@@ -70,8 +70,8 @@ impl World {
                             let scol = earth_variant_tint(south.variant);
                             for step in 0..8 {
                                 let px_off = step as f32 * 8.0 + ((uty * 7 + step * 3) % 4) as f32;
-                                let py_off = 61.0 - ((step + utx) % 2) as f32 * 2.0;
-                                fill_world_rect(&mut self.framebuffer, w, h, wx + px_off, wy + py_off, 5.0, 3.0, scol, view_l, view_t, zoom);
+                                let py_off = 61.5 - ((step + utx) % 2) as f32 * 2.0;
+                                fill_world_rect(&mut self.framebuffer, w, h, wx + px_off, wy + py_off, 4.0, 2.5, scol, view_l, view_t, zoom);
                             }
                         }
                     }
@@ -129,11 +129,24 @@ impl World {
                     }
                 }
 
-                // Suelo de tablones de madera o plano de piso
+                // Suelo de tablones de madera con zócalo de roble en bordes expuestos
                 let floor_cell = self.floors[idx];
                 match floor_cell.state {
                     FloorState::WoodPlank => {
                         blit_sprite(&mut self.framebuffer, w, h, &self.atlas.wood_floor, wx, wy, view_l, view_t, zoom);
+                        let is_covered = |nx: usize, ny: usize| -> bool {
+                            let nidx = ny * self.grid_w + nx;
+                            self.floors[nidx].state == FloorState::WoodPlank
+                                || matches!(self.walls[nidx].state, WallState::WoodWall | WallState::WoodDoor)
+                        };
+                        let fn_n = uty > 0 && is_covered(utx, uty - 1);
+                        let fn_s = (uty + 1) < self.grid_h && is_covered(utx, uty + 1);
+                        let fn_w = utx > 0 && is_covered(utx - 1, uty);
+                        let fn_e = (utx + 1) < self.grid_w && is_covered(utx + 1, uty);
+                        draw_zone_border(&mut self.framebuffer, w, h, wx, wy, 2.0, rgba(66, 42, 24, 225), fn_n, fn_s, fn_w, fn_e, view_l, view_t, zoom);
+                        if self.selected_floor_tile == Some(idx) {
+                            draw_zone_border(&mut self.framebuffer, w, h, wx, wy, 2.0, rgba(242, 214, 102, 235), false, false, false, false, view_l, view_t, zoom);
+                        }
                     }
                     FloorState::WoodPlankBlueprint => {
                         blit_sprite(&mut self.framebuffer, w, h, &self.atlas.wood_floor_blueprint, wx, wy, view_l, view_t, zoom);
@@ -141,6 +154,9 @@ impl World {
                             let pct = (floor_cell.progress / 1.05).clamp(0.0, 1.0);
                             fill_world_rect(&mut self.framebuffer, w, h, wx + 14.0, wy + 52.0, 36.0, 4.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
                             fill_world_rect(&mut self.framebuffer, w, h, wx + 15.0, wy + 53.0, 34.0 * pct, 2.0, rgba(229, 184, 105, 255), view_l, view_t, zoom);
+                        }
+                        if self.selected_floor_tile == Some(idx) {
+                            draw_zone_border(&mut self.framebuffer, w, h, wx, wy, 2.0, rgba(242, 214, 102, 235), false, false, false, false, view_l, view_t, zoom);
                         }
                     }
                     FloorState::None => {}
@@ -185,10 +201,24 @@ impl World {
                     let fn_e = (utx + 1) < self.grid_w && self.farm_plots[uty * self.grid_w + (utx + 1)].active;
                     draw_zone_border(&mut self.framebuffer, w, h, wx, wy, 2.0, border_col, fn_n, fn_s, fn_w, fn_e, view_l, view_t, zoom);
                 }
+
+                // Parcela persistente de siembra forestal (mantiene borde continuo tras crecer el árbol)
+                let sp_cell = self.sapling_plots[idx];
+                if sp_cell.active {
+                    fill_world_rect(&mut self.framebuffer, w, h, wx + 4.0, wy + 4.0, 56.0, 56.0, rgba(98, 168, 86, 36), view_l, view_t, zoom);
+                    let sn = uty > 0 && self.sapling_plots[(uty - 1) * self.grid_w + utx].active;
+                    let ss = (uty + 1) < self.grid_h && self.sapling_plots[(uty + 1) * self.grid_w + utx].active;
+                    let sw = utx > 0 && self.sapling_plots[uty * self.grid_w + (utx - 1)].active;
+                    let se = (utx + 1) < self.grid_w && self.sapling_plots[uty * self.grid_w + (utx + 1)].active;
+                    draw_zone_border(&mut self.framebuffer, w, h, wx, wy, 2.0, rgba(128, 206, 102, 195), sn, ss, sw, se, view_l, view_t, zoom);
+                    if !sp_cell.planted && !self.has_tree_on_tile(utx, uty) {
+                        fill_world_rect(&mut self.framebuffer, w, h, wx + 29.0, wy + 29.0, 6.0, 6.0, rgba(164, 224, 128, 185), view_l, view_t, zoom);
+                    }
+                }
             }
         }
 
-        // 2. Ordenación por profundidad Y (0=Prop, 1=FloorItem, 2=Colonist, 3=Wall/Door, 4=Bench)
+        // 2. Ordenación por profundidad Y (0=Prop, 1=FloorItem, 2=Colonist, 3=Wall/Door, 4=Bench, 5=Structure, 6=PlantedSapling)
         self.draw_list_scratch.clear();
         for (idx, prop) in self.props.iter().enumerate() {
             if prop.x >= view_l - 80.0
@@ -244,6 +274,22 @@ impl World {
                         self.draw_list_scratch.push((wy_sort, 3, widx));
                     }
                     WallState::None => {}
+                }
+                match self.structures[widx].state {
+                    StructureState::FurnaceBlueprint | StructureState::StatueBlueprint => {
+                        let sy_sort = (ty as f32 + 0.08) * TILE_SIZE as f32;
+                        self.draw_list_scratch.push((sy_sort, 5, widx));
+                    }
+                    StructureState::Furnace | StructureState::Statue => {
+                        let sy_sort = (ty as f32 + 0.84) * TILE_SIZE as f32;
+                        self.draw_list_scratch.push((sy_sort, 5, widx));
+                    }
+                    StructureState::None => {}
+                }
+                let sp_cell = self.sapling_plots[widx];
+                if sp_cell.active && sp_cell.planted {
+                    let sy_sort = (ty as f32 + 0.72) * TILE_SIZE as f32;
+                    self.draw_list_scratch.push((sy_sort, 6, widx));
                 }
             }
         }
@@ -328,6 +374,12 @@ impl World {
                         FloorItemKind::WoodenBarrel => &self.atlas.barrel_item,
                         FloorItemKind::PotatoSeed => &self.atlas.seed_items[0],
                         FloorItemKind::CarrotSeed => &self.atlas.seed_items[1],
+                        FloorItemKind::Coal => &self.atlas.coal_item,
+                        FloorItemKind::Chisel => &self.atlas.tools[5],
+                        FloorItemKind::StoneBrick => &self.atlas.stone_brick_item,
+                        FloorItemKind::FurnaceItem => &self.atlas.furnace_item,
+                        FloorItemKind::StatueItem => &self.atlas.statue_item,
+                        FloorItemKind::TreeSapling => &self.atlas.tree_sapling_item,
                     };
                     let ox = item.x - 24.0;
                     let oy = item.y - 36.0;
@@ -433,15 +485,19 @@ impl World {
                         }
                         WallState::None => {}
                     }
+                    if self.selected_wall_tile == Some(idx) {
+                        draw_zone_border(&mut self.framebuffer, w, h, wx, wy, 2.0, rgba(242, 214, 102, 240), false, false, false, false, view_l, view_t, zoom);
+                    }
                 }
-                _ => {
+                4 => {
                     let bench = &self.benches[idx];
                     let bx = bench.gx as f32 * TILE_SIZE as f32;
                     let by = bench.gy as f32 * TILE_SIZE as f32;
-                    let sp = if bench.state == BenchState::Built {
-                        &self.atlas.carpenter_bench[1]
-                    } else {
-                        &self.atlas.carpenter_bench[0]
+                    let sp = match (bench.kind, bench.state) {
+                        (BenchKind::Carpenter, BenchState::Built) => &self.atlas.carpenter_bench[1],
+                        (BenchKind::Carpenter, BenchState::Blueprint) => &self.atlas.carpenter_bench[0],
+                        (BenchKind::Mason, BenchState::Built) => &self.atlas.mason_bench[1],
+                        (BenchKind::Mason, BenchState::Blueprint) => &self.atlas.mason_bench[0],
                     };
                     blit_sprite(&mut self.framebuffer, w, h, sp, bx, by, view_l, view_t, zoom);
 
@@ -458,6 +514,126 @@ impl World {
                         fill_world_rect(&mut self.framebuffer, w, h, bx + 13.0, by + 7.0, 38.0 * pct, 2.0, rgba(139, 194, 122, 255), view_l, view_t, zoom);
                     }
                 }
+                5 => {
+                    let sc = self.structures[idx];
+                    let gx_u = idx % self.grid_w;
+                    let gy_u = idx / self.grid_w;
+                    let sx = gx_u as f32 * TILE_SIZE as f32;
+                    let sy = gy_u as f32 * TILE_SIZE as f32;
+                    let f_frame = 1 + ((self.sim_time * 5.0) as usize % 2);
+                    let sp = match sc.state {
+                        StructureState::FurnaceBlueprint => &self.atlas.furnace[0],
+                        StructureState::Furnace => &self.atlas.furnace[f_frame],
+                        StructureState::StatueBlueprint => &self.atlas.statue[0],
+                        StructureState::Statue => &self.atlas.statue[1],
+                        StructureState::None => continue,
+                    };
+                    blit_sprite(&mut self.framebuffer, w, h, sp, sx, sy, view_l, view_t, zoom);
+                    if matches!(
+                        sc.state,
+                        StructureState::FurnaceBlueprint | StructureState::StatueBlueprint
+                    ) && sc.progress > 0.02
+                    {
+                        let pct = (sc.progress / 1.35).clamp(0.0, 1.0);
+                        fill_world_rect(&mut self.framebuffer, w, h, sx + 12.0, sy + 6.0, 40.0, 4.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
+                        fill_world_rect(&mut self.framebuffer, w, h, sx + 13.0, sy + 7.0, 38.0 * pct, 2.0, rgba(229, 184, 105, 255), view_l, view_t, zoom);
+                    }
+                    if self.selected_structure_tile == Some(idx) {
+                        draw_selection_ring(&mut self.framebuffer, w, h, sx + 32.0, sy + 42.0, 20.0, rgba(242, 214, 102, 240), view_l, view_t, zoom);
+                    }
+                }
+                _ => {
+                    let sp_cell = self.sapling_plots[idx];
+                    if !sp_cell.active || !sp_cell.planted {
+                        continue;
+                    }
+                    let gx_u = idx % self.grid_w;
+                    let gy_u = idx / self.grid_w;
+                    let sx = gx_u as f32 * TILE_SIZE as f32;
+                    let sy = gy_u as f32 * TILE_SIZE as f32;
+                    let sp_idx = (sp_cell.species as usize) % self.atlas.trees_small.len();
+                    let sway = ((self.sim_time * 2.1 + idx as f32).sin() * 1.1).round();
+                    let sprite = if sp_cell.stage == 0 {
+                        &self.atlas.trees_small[sp_idx]
+                    } else {
+                        &self.atlas.trees_medium[sp_idx]
+                    };
+                    blit_sprite(&mut self.framebuffer, w, h, sprite, sx + sway, sy, view_l, view_t, zoom);
+                }
+            }
+        }
+
+        // 3b. Previsualización táctica de arrastre estilo RimWorld
+        if self.drag_preview.active && self.drag_preview.tool_code > 0 {
+            let dp = self.drag_preview;
+            let preview_tiles: Vec<(usize, usize)> = if dp.tool_code == 6 || dp.tool_code == 7 {
+                self.orthogonal_line_tiles(dp.start_gx, dp.start_gy, dp.end_gx, dp.end_gy)
+            } else if matches!(dp.tool_code, 9..=12) {
+                vec![(
+                    dp.end_gx.min(self.grid_w.saturating_sub(1)),
+                    dp.end_gy.min(self.grid_h.saturating_sub(1)),
+                )]
+            } else {
+                let min_x = dp.start_gx.min(dp.end_gx).min(self.grid_w.saturating_sub(1));
+                let max_x = dp.start_gx.max(dp.end_gx).min(self.grid_w.saturating_sub(1));
+                let min_y = dp.start_gy.min(dp.end_gy).min(self.grid_h.saturating_sub(1));
+                let max_y = dp.start_gy.max(dp.end_gy).min(self.grid_h.saturating_sub(1));
+                let mut v = Vec::new();
+                for gy in min_y..=max_y {
+                    for gx in min_x..=max_x {
+                        v.push((gx, gy));
+                    }
+                }
+                v
+            };
+            let rx_tile = (self.refuge_x / TILE_SIZE as f32).floor() as usize;
+            let ry_tile = (self.refuge_y / TILE_SIZE as f32).floor() as usize;
+            for (gx, gy) in preview_tiles {
+                let idx = gy * self.grid_w + gx;
+                let wx = gx as f32 * TILE_SIZE as f32;
+                let wy = gy as f32 * TILE_SIZE as f32;
+                let not_sea = self.tiles[idx].kind != TileKind::Sea;
+                let is_earth = self.tiles[idx].kind == TileKind::Earth;
+                let valid = match dp.tool_code {
+                    2 | 3 | 4 | 5 => true,
+                    8 => {
+                        not_sea
+                            && self.floors[idx].state == FloorState::None
+                            && self.walls[idx].state != WallState::WoodWall
+                            && !self.farm_plots[idx].active
+                            && !self.sapling_plots[idx].active
+                            && !(gx == rx_tile && gy == ry_tile)
+                    }
+                    13 | 14 => {
+                        is_earth
+                            && self.walls[idx].state == WallState::None
+                            && self.floors[idx].state == FloorState::None
+                            && !self.storage_zones[idx]
+                            && self.structures[idx].state == StructureState::None
+                            && !self.sapling_plots[idx].active
+                            && !self.benches.iter().any(|b| b.gx == gx && b.gy == gy)
+                            && !(gx == rx_tile && gy == ry_tile)
+                    }
+                    _ => {
+                        not_sea
+                            && self.walls[idx].state == WallState::None
+                            && !self.storage_zones[idx]
+                            && !self.farm_plots[idx].active
+                            && self.structures[idx].state == StructureState::None
+                            && !self.sapling_plots[idx].active
+                            && !self.benches.iter().any(|b| b.gx == gx && b.gy == gy)
+                            && !(gx == rx_tile && gy == ry_tile)
+                    }
+                };
+                let (fill_c, edge_c) = if dp.tool_code == 2 {
+                    (rgba(232, 134, 96, 86), rgba(246, 172, 134, 220))
+                } else if valid {
+                    (rgba(134, 214, 128, 86), rgba(196, 242, 168, 225))
+                } else {
+                    (rgba(214, 82, 74, 82), rgba(242, 126, 118, 210))
+                };
+                fill_world_rect(&mut self.framebuffer, w, h, wx + 2.0, wy + 2.0, 60.0, 60.0, fill_c, view_l, view_t, zoom);
+                draw_zone_border(&mut self.framebuffer, w, h, wx, wy, 2.0, edge_c, false, false, false, false, view_l, view_t, zoom);
             }
         }
 
@@ -676,10 +852,10 @@ fn draw_leader_crown(
 
 fn earth_variant_tint(variant: u8) -> [u8; 4] {
     match variant % 5 {
-        0 => rgba(92, 130, 62, 145),
-        1 => rgba(74, 102, 54, 145),
-        2 => rgba(68, 52, 40, 145),
-        3 => rgba(124, 92, 64, 145),
-        _ => rgba(208, 182, 130, 165),
+        0 => rgba(92, 130, 62, 76),
+        1 => rgba(74, 102, 54, 76),
+        2 => rgba(68, 52, 40, 82),
+        3 => rgba(124, 92, 64, 78),
+        _ => rgba(208, 182, 130, 96),
     }
 }

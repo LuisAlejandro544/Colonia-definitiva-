@@ -20,6 +20,7 @@ pub use types::*;
 /// Estado integral de la colonia en Rust WebAssembly.
 pub struct World {
     pub seed: u64,
+    pub biome_guide: u8,
     pub colony_name: String,
     pub biome: BiomeArchetype,
     pub map_size_code: u8,
@@ -31,6 +32,8 @@ pub struct World {
     pub walls: Vec<WallCell>,
     pub floors: Vec<FloorCell>,
     pub farm_plots: Vec<FarmCell>,
+    pub structures: Vec<StructureCell>,
+    pub sapling_plots: Vec<SaplingCell>,
     pub benches: Vec<CarpenterBench>,
     pub next_bench_id: u32,
     pub props: Vec<WorldProp>,
@@ -52,16 +55,21 @@ pub struct World {
     pub wood_palm: i32,
     pub sticks: i32,
     pub stone: i32,
+    pub coal: i32,
     pub food: i32,
     pub potatoes: i32,
     pub carrots: i32,
     pub potato_seeds: i32,
     pub carrot_seeds: i32,
+    pub tree_saplings: i32,
     pub planks: i32,
+    pub stone_bricks: i32,
     pub cups: i32,
     pub buckets: i32,
     pub crafted_doors: i32,
     pub barrels: i32,
+    pub crafted_furnaces: i32,
+    pub crafted_statues: i32,
     pub loose_items_count: i32,
     pub stored_items_count: i32,
     pub storage_cells_count: i32,
@@ -76,9 +84,17 @@ pub struct World {
     pub built_floors_count: i32,
     pub bench_blueprints_count: i32,
     pub built_benches_count: i32,
+    pub mason_bench_blueprints_count: i32,
+    pub built_mason_benches_count: i32,
+    pub furnace_blueprints_count: i32,
+    pub built_furnaces_count: i32,
+    pub statue_blueprints_count: i32,
+    pub built_statues_count: i32,
     pub craft_tasks_count: i32,
     pub farm_cells_count: i32,
     pub farm_tasks_count: i32,
+    pub sapling_tasks_count: i32,
+    pub planted_saplings_count: i32,
 
     pub cycle: i32,
     pub time_of_day: f32, // 0.0 .. 1.0
@@ -97,6 +113,10 @@ pub struct World {
     pub selected_item_id: Option<u32>,
     pub selected_farm_tile: Option<usize>,
     pub selected_bench_id: Option<u32>,
+    pub selected_wall_tile: Option<usize>,
+    pub selected_floor_tile: Option<usize>,
+    pub selected_structure_tile: Option<usize>,
+    pub drag_preview: DragPreviewState,
 
     pub leader_criterion: LeaderCriterion,
     pub leader_id: Option<u32>,
@@ -125,10 +145,23 @@ impl World {
         fb_w: usize,
         fb_h: usize,
     ) -> Self {
+        Self::new_with_guided_config(seed, map_size_code, 0, colony_name, fb_w, fb_h)
+    }
+
+    pub fn new_with_guided_config(
+        seed: u64,
+        map_size_code: u8,
+        biome_guide: u8,
+        colony_name: String,
+        fb_w: usize,
+        fb_h: usize,
+    ) -> Self {
         let (gw, gh, _) = map_dimensions_for_code(map_size_code);
-        let biome = BiomeArchetype::from_seed(seed);
+        let guide = biome_guide.min(6);
+        let biome = BiomeArchetype::from_seed_and_guide(seed, guide);
         let mut w = Self {
             seed,
+            biome_guide: guide,
             colony_name: if colony_name.trim().is_empty() {
                 "Nueva Colonia".to_string()
             } else {
@@ -143,6 +176,8 @@ impl World {
             walls: vec![WallCell::default(); gw * gh],
             floors: vec![FloorCell::default(); gw * gh],
             farm_plots: vec![FarmCell::default(); gw * gh],
+            structures: vec![StructureCell::default(); gw * gh],
+            sapling_plots: vec![SaplingCell::default(); gw * gh],
             benches: Vec::new(),
             next_bench_id: 1,
             props: Vec::new(),
@@ -161,16 +196,21 @@ impl World {
             wood_palm: 0,
             sticks: 0,
             stone: 0,
+            coal: 0,
             food: 0,
             potatoes: 0,
             carrots: 0,
             potato_seeds: 0,
             carrot_seeds: 0,
+            tree_saplings: 0,
             planks: 0,
+            stone_bricks: 0,
             cups: 0,
             buckets: 0,
             crafted_doors: 0,
             barrels: 0,
+            crafted_furnaces: 0,
+            crafted_statues: 0,
             loose_items_count: 0,
             stored_items_count: 0,
             storage_cells_count: 0,
@@ -185,9 +225,17 @@ impl World {
             built_floors_count: 0,
             bench_blueprints_count: 0,
             built_benches_count: 0,
+            mason_bench_blueprints_count: 0,
+            built_mason_benches_count: 0,
+            furnace_blueprints_count: 0,
+            built_furnaces_count: 0,
+            statue_blueprints_count: 0,
+            built_statues_count: 0,
             craft_tasks_count: 0,
             farm_cells_count: 0,
             farm_tasks_count: 0,
+            sapling_tasks_count: 0,
+            planted_saplings_count: 0,
             cycle: 1,
             time_of_day: 0.22,
             sim_time: 0.0,
@@ -203,6 +251,10 @@ impl World {
             selected_item_id: None,
             selected_farm_tile: None,
             selected_bench_id: None,
+            selected_wall_tile: None,
+            selected_floor_tile: None,
+            selected_structure_tile: None,
+            drag_preview: DragPreviewState::default(),
             leader_criterion: LeaderCriterion::Strongest,
             leader_id: None,
             focus_tree: FocusTreeState::new_default(),
@@ -214,7 +266,7 @@ impl World {
             waypoints_scratch: Vec::with_capacity(16),
             draw_list_scratch: Vec::with_capacity(256),
         };
-        w.regenerate_with_config(seed, map_size_code, w.colony_name.clone());
+        w.regenerate_with_guided_config(seed, map_size_code, guide, w.colony_name.clone());
         w
     }
 
@@ -269,10 +321,24 @@ impl World {
                 }
             }
         }
+        if let Some(sidx) = col.target_structure_tile.take() {
+            if let Some(sc) = self.structures.get_mut(sidx) {
+                if sc.reserved_by == Some(cid) {
+                    sc.reserved_by = None;
+                }
+            }
+        }
+        if let Some(spidx) = col.target_sapling_tile.take() {
+            if let Some(sp) = self.sapling_plots.get_mut(spidx) {
+                if sp.reserved_by == Some(cid) {
+                    sp.reserved_by = None;
+                }
+            }
+        }
         col.target_colonist_id = None;
     }
 
-    /// Recalcula todos los totales de almacenamiento, construcción y manufactura.
+    /// Recalcula todos los totales de almacenamiento, construcción, cantería y reforestación.
     pub fn recount_storage_totals(&mut self) {
         let mut wood_oak = 0;
         let mut wood_pine = 0;
@@ -280,16 +346,21 @@ impl World {
         let mut wood_palm = 0;
         let mut sticks = 0;
         let mut stone = 0;
+        let mut coal = 0;
         let mut food = 0;
         let mut potatoes = 0;
         let mut carrots = 0;
         let mut potato_seeds = 0;
         let mut carrot_seeds = 0;
+        let mut tree_saplings = 0;
         let mut planks = 0;
+        let mut stone_bricks = 0;
         let mut cups = 0;
         let mut buckets = 0;
         let mut crafted_doors = 0;
         let mut barrels = 0;
+        let mut crafted_furnaces = 0;
+        let mut crafted_statues = 0;
         let mut loose = 0;
         let mut stored = 0;
 
@@ -302,10 +373,11 @@ impl World {
                 && (gy as usize) < self.grid_h
                 && self.storage_zones[(gy as usize) * self.grid_w + (gx as usize)];
             item.in_storage = inside;
-            // Contabilizamos todas las semillas disponibles en el mapa (suelo o almacén) para la siembra
+            // Semillas y brotes contabilizados en todo el mapa (suelo o almacén) para permitir siembra
             match item.kind {
                 FloorItemKind::PotatoSeed => potato_seeds += item.amount,
                 FloorItemKind::CarrotSeed => carrot_seeds += item.amount,
+                FloorItemKind::TreeSapling => tree_saplings += item.amount,
                 _ => {}
             }
             if inside {
@@ -317,6 +389,7 @@ impl World {
                     FloorItemKind::WoodPalm => wood_palm += item.amount,
                     FloorItemKind::Sticks => sticks += item.amount,
                     FloorItemKind::Stone => stone += item.amount,
+                    FloorItemKind::Coal => coal += item.amount,
                     FloorItemKind::Berries => food += item.amount,
                     FloorItemKind::Potato => {
                         potatoes += item.amount;
@@ -327,10 +400,13 @@ impl World {
                         food += item.amount;
                     }
                     FloorItemKind::Plank => planks += item.amount,
+                    FloorItemKind::StoneBrick => stone_bricks += item.amount,
                     FloorItemKind::WoodenCup => cups += item.amount,
                     FloorItemKind::WoodenBucket => buckets += item.amount,
                     FloorItemKind::WoodenDoor => crafted_doors += item.amount,
                     FloorItemKind::WoodenBarrel => barrels += item.amount,
+                    FloorItemKind::FurnaceItem => crafted_furnaces += item.amount,
+                    FloorItemKind::StatueItem => crafted_statues += item.amount,
                     _ => {}
                 }
             } else {
@@ -345,16 +421,21 @@ impl World {
         self.wood = wood_oak + wood_pine + wood_willow + wood_palm;
         self.sticks = sticks;
         self.stone = stone;
+        self.coal = coal;
         self.food = food;
         self.potatoes = potatoes;
         self.carrots = carrots;
         self.potato_seeds = potato_seeds;
         self.carrot_seeds = carrot_seeds;
+        self.tree_saplings = tree_saplings;
         self.planks = planks;
+        self.stone_bricks = stone_bricks;
         self.cups = cups;
         self.buckets = buckets;
         self.crafted_doors = crafted_doors;
         self.barrels = barrels;
+        self.crafted_furnaces = crafted_furnaces;
+        self.crafted_statues = crafted_statues;
         self.loose_items_count = loose;
         self.stored_items_count = stored;
         self.storage_cells_count = self.storage_zones.iter().filter(|&&v| v).count() as i32;
@@ -398,15 +479,46 @@ impl World {
             .iter()
             .filter(|b| b.state == BenchState::Built)
             .count() as i32;
+        self.mason_bench_blueprints_count = self
+            .benches
+            .iter()
+            .filter(|b| b.kind == BenchKind::Mason && b.state == BenchState::Blueprint)
+            .count() as i32;
+        self.built_mason_benches_count = self
+            .benches
+            .iter()
+            .filter(|b| b.kind == BenchKind::Mason && b.state == BenchState::Built)
+            .count() as i32;
+        self.furnace_blueprints_count = self
+            .structures
+            .iter()
+            .filter(|s| s.state == StructureState::FurnaceBlueprint)
+            .count() as i32;
+        self.built_furnaces_count = self
+            .structures
+            .iter()
+            .filter(|s| s.state == StructureState::Furnace)
+            .count() as i32;
+        self.statue_blueprints_count = self
+            .structures
+            .iter()
+            .filter(|s| s.state == StructureState::StatueBlueprint)
+            .count() as i32;
+        self.built_statues_count = self
+            .structures
+            .iter()
+            .filter(|s| s.state == StructureState::Statue)
+            .count() as i32;
         self.craft_tasks_count = self
             .benches
             .iter()
             .filter(|b| {
                 let need = b.active_recipe.ingredient_cost();
-                let has_ing = if b.active_recipe.uses_raw_wood() {
-                    self.wood >= need
-                } else {
-                    self.planks >= need
+                let has_ing = match b.active_recipe {
+                    CraftRecipe::Planks => self.wood >= need,
+                    CraftRecipe::StoneBricks => self.stone >= need,
+                    CraftRecipe::Furnace | CraftRecipe::Statue => self.stone_bricks >= need,
+                    _ => self.planks >= need,
                 };
                 b.state == BenchState::Built && (b.auto_craft || b.queued_orders > 0) && has_ing
             })
@@ -421,6 +533,24 @@ impl World {
                         || (f.stage == CropStage::Untilled && self.seed_count_for(f.crop) > 0))
             })
             .count() as i32;
+        self.planted_saplings_count = self
+            .sapling_plots
+            .iter()
+            .filter(|s| s.active && s.planted)
+            .count() as i32;
+        self.sapling_tasks_count = if self.tree_saplings > 0 {
+            self.sapling_plots
+                .iter()
+                .enumerate()
+                .filter(|(idx, s)| {
+                    s.active
+                        && !s.planted
+                        && !self.has_tree_on_tile(idx % self.grid_w, idx / self.grid_w)
+                })
+                .count() as i32
+        } else {
+            0
+        };
         self.designated_trees_count = self
             .props
             .iter()
@@ -828,8 +958,12 @@ mod tests {
         }
         assert_eq!(w.built_benches_count, 1);
         assert_eq!(w.wood, 6);
+        // Las mesas nacen con fabricación automática desactivada y sin encargos automáticos
+        assert!(!w.benches[0].auto_craft);
+        assert_eq!(w.benches[0].queued_orders, 0);
 
-        // 2. Fabricar Tablones de madera (2 Madera -> 4 Tablones)
+        // 2. Encargar manualmente 1 lote de Tablones (2 Madera -> 4 Tablones)
+        assert!(w.queue_bench_order(bid, 1));
         w.colonists[0].intent = ColonistIntent::CraftCarpenter;
         w.colonists[0].target_bench_id = Some(bid);
         w.colonists[0].target_x = ((rx + 1) as f32 + 0.5) * TILE_SIZE as f32;
@@ -841,6 +975,7 @@ mod tests {
         assert_eq!(w.colonists[0].carrying_item, Some(FloorItemKind::Plank));
         assert_eq!(w.colonists[0].carry_amount, 4);
         assert_eq!(w.wood, 4);
+        assert_eq!(w.benches[0].queued_orders, 0);
 
         // Depositar tablones en almacén y fabricar Vaso, Cubo, Puerta y Barril
         w.spawn_floor_item(
@@ -1008,5 +1143,235 @@ mod tests {
         assert_eq!(unlocked, Some(0));
         assert!(w.focus_tree.is_unlocked(0));
         assert_eq!(w.focus_tree.active_node, Some(1));
+    }
+
+    #[test]
+    fn guided_biomes_and_lakes_differentiate_worlds_across_seeds() {
+        let plains = World::new_with_guided_config(555, 1, 1, "Llanos".into(), 320, 180);
+        let ridge = World::new_with_guided_config(555, 1, 2, "Sierra".into(), 320, 180);
+        let archi = World::new_with_guided_config(555, 1, 3, "Islas".into(), 320, 180);
+        assert_eq!(plains.biome, BiomeArchetype::TemperateContinent);
+        assert_eq!(ridge.biome, BiomeArchetype::MountainRidge);
+        assert_eq!(archi.biome, BiomeArchetype::Archipelago);
+
+        let archi_sea = archi.tiles.iter().filter(|t| t.kind == TileKind::Sea).count();
+        let plains_sea = plains.tiles.iter().filter(|t| t.kind == TileKind::Sea).count();
+        let ridge_stone = ridge.tiles.iter().filter(|t| t.kind == TileKind::Stone).count();
+        assert!(archi_sea > plains_sea);
+        assert!(ridge_stone > 20);
+        // Lagos orgánicos garantizados incluso en continentes
+        assert!(plains_sea >= 8);
+    }
+
+    #[test]
+    fn coal_veins_mason_bench_furnace_statue_and_sapling_growth_work() {
+        let mut w = World::new(2027, 320, 180);
+        assert!(w.props.iter().any(|p| p.kind == PropKind::OreVein && p.subtype == 0));
+        assert!(w.floor_items.iter().any(|f| f.kind == FloorItemKind::Chisel));
+        assert!(w.floor_items.iter().any(|f| f.kind == FloorItemKind::Coal));
+        assert!(w.floor_items.iter().any(|f| f.kind == FloorItemKind::TreeSapling));
+        assert!(w.colonists.iter().any(|c| c.has_profession(ProfessionKind::Mason)));
+
+        let rx = (w.refuge_x / TILE_SIZE as f32).floor() as usize;
+        let ry = (w.refuge_y / TILE_SIZE as f32).floor() as usize;
+        for gy in (ry - 2)..=(ry + 2) {
+            for gx in (rx - 2)..=(rx + 4) {
+                let idx = gy * w.grid_w + gx;
+                w.tiles[idx].kind = TileKind::Earth;
+                w.tiles[idx].variant = 0;
+                w.walls[idx].state = WallState::None;
+            }
+        }
+        assert!(w.set_storage_zone_tile(rx - 1, ry, true));
+        let sx = (rx - 1) as f32 * TILE_SIZE as f32 + 32.0;
+        let sy = ry as f32 * TILE_SIZE as f32 + 32.0;
+        w.spawn_floor_item(FloorItemKind::Stone, sx, sy, 14, true);
+        w.spawn_floor_item(FloorItemKind::Coal, sx, sy, 6, true);
+        w.recount_storage_totals();
+
+        // 1. Minar veta de carbón (subtype 0) produce Carbón
+        let coal_ore = w
+            .props
+            .iter()
+            .find(|p| p.kind == PropKind::OreVein && p.subtype == 0)
+            .unwrap()
+            .clone();
+        assert!(w.designate_at_world(coal_ore.x, coal_ore.y - 10.0, 2));
+        w.colonists[0].equipped_tool = ToolKind::Pickaxe;
+        w.colonists[0].intent = ColonistIntent::GatherStone;
+        w.colonists[0].target_prop_id = Some(coal_ore.id);
+        w.colonists[0].target_x = coal_ore.x;
+        w.colonists[0].target_y = coal_ore.y;
+        w.colonists[0].x = coal_ore.x;
+        w.colonists[0].y = coal_ore.y;
+        for _ in 0..45 {
+            w.step_simulation(0.05);
+        }
+        assert_eq!(w.colonists[0].carrying_item, Some(FloorItemKind::Coal));
+        w.colonists[0].carrying_item = None;
+        w.colonists[0].carry_amount = 0;
+
+        // 2. Construir Mesa de Cantero y fabricar Ladrillos de piedra
+        let mid = w.set_mason_bench_tile(rx + 1, ry).expect("mason bench");
+        w.colonists[1].intent = ColonistIntent::BuildBench;
+        w.colonists[1].target_bench_id = Some(mid);
+        w.colonists[1].target_x = ((rx + 1) as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[1].target_y = (ry as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[1].x = w.colonists[1].target_x;
+        w.colonists[1].y = w.colonists[1].target_y;
+        for _ in 0..55 {
+            w.step_simulation(0.05);
+        }
+        assert_eq!(w.built_mason_benches_count, 1);
+        assert!(!w.benches[0].auto_craft);
+        assert_eq!(w.benches[0].queued_orders, 0);
+        assert_eq!(CraftRecipe::Furnace.coal_cost(), 0);
+        assert!(w.benches[0].durability > 0);
+
+        assert!(w.queue_bench_order(mid, 1));
+        w.colonists[1].equipped_tool = ToolKind::Chisel;
+        w.colonists[1].intent = ColonistIntent::CraftCarpenter;
+        w.colonists[1].target_bench_id = Some(mid);
+        w.colonists[1].carrying_item = None;
+        for _ in 0..45 {
+            w.step_simulation(0.05);
+        }
+        assert_eq!(w.colonists[1].carrying_item, Some(FloorItemKind::StoneBrick));
+        w.colonists[1].carrying_item = None;
+        w.colonists[1].carry_amount = 0;
+
+        // 2b. Fabricar Horno portátil únicamente con 4 Ladrillos (sin carbón)
+        w.spawn_floor_item(FloorItemKind::StoneBrick, sx, sy, 8, true);
+        w.recount_storage_totals();
+        assert!(w.set_bench_recipe(mid, CraftRecipe::Furnace as u8));
+        assert!(w.queue_bench_order(mid, 1));
+        w.colonists[1].intent = ColonistIntent::CraftCarpenter;
+        w.colonists[1].target_bench_id = Some(mid);
+        w.colonists[1].target_x = ((rx + 1) as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[1].target_y = (ry as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[1].x = w.colonists[1].target_x;
+        w.colonists[1].y = w.colonists[1].target_y;
+        w.colonists[1].work_progress = 0.0;
+        for _ in 0..55 {
+            w.step_simulation(0.05);
+        }
+        assert_eq!(w.colonists[1].carrying_item, Some(FloorItemKind::FurnaceItem));
+        w.colonists[1].carrying_item = None;
+        w.colonists[1].carry_amount = 0;
+
+        // 3. Emplazar Horno y Estatua requiere los objetos fabricados (no basta con ladrillos sueltos)
+        assert!(w.set_structure_blueprint_tile(rx + 2, ry, false)); // Horno
+        assert!(w.set_structure_blueprint_tile(rx + 3, ry, true)); // Estatua
+        let f_idx = ry * w.grid_w + (rx + 2);
+        w.colonists[2].intent = ColonistIntent::BuildStructure;
+        w.colonists[2].target_structure_tile = Some(f_idx);
+        w.colonists[2].target_x = ((rx + 2) as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[2].target_y = (ry as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[2].x = w.colonists[2].target_x;
+        w.colonists[2].y = w.colonists[2].target_y;
+        for _ in 0..40 {
+            w.step_simulation(0.05);
+        }
+        // Sin Horno portátil fabricado ni en manos, los ladrillos sueltos NO completan el plano
+        assert_eq!(w.structures[f_idx].state, StructureState::FurnaceBlueprint);
+
+        // Con los objetos portátiles fabricados en almacén sí se emplazan Horno y Estatua
+        w.spawn_floor_item(FloorItemKind::FurnaceItem, sx, sy, 1, true);
+        w.spawn_floor_item(FloorItemKind::StatueItem, sx, sy, 1, true);
+        w.recount_storage_totals();
+        w.colonists[2].intent = ColonistIntent::BuildStructure;
+        w.colonists[2].target_structure_tile = Some(f_idx);
+        w.colonists[2].target_x = ((rx + 2) as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[2].target_y = (ry as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[2].x = w.colonists[2].target_x;
+        w.colonists[2].y = w.colonists[2].target_y;
+        for _ in 0..55 {
+            w.step_simulation(0.05);
+        }
+        assert_eq!(w.structures[f_idx].state, StructureState::Furnace);
+        assert_eq!(w.structures[f_idx].durability, 400);
+
+        let st_idx = ry * w.grid_w + (rx + 3);
+        w.colonists[2].intent = ColonistIntent::BuildStructure;
+        w.colonists[2].target_structure_tile = Some(st_idx);
+        w.colonists[2].target_x = ((rx + 3) as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[2].target_y = (ry as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[2].x = w.colonists[2].target_x;
+        w.colonists[2].y = w.colonists[2].target_y;
+        for _ in 0..55 {
+            w.step_simulation(0.05);
+        }
+        assert_eq!(w.structures[st_idx].state, StructureState::Statue);
+        assert_eq!(w.structures[st_idx].durability, 500);
+        assert!(w.colonists[2].morale_bonus >= 0.10);
+
+        // 4. Plantar brote, verificar crecimiento y confirmar que la zona de siembra queda guardada
+        assert!(w.set_sapling_zone_tile(rx, ry + 1, 0));
+        let sp_idx = (ry + 1) * w.grid_w + rx;
+        w.colonists[3].equipped_tool = ToolKind::Shovel;
+        w.colonists[3].intent = ColonistIntent::PlantTree;
+        w.colonists[3].target_sapling_tile = Some(sp_idx);
+        w.colonists[3].target_x = (rx as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[3].target_y = ((ry + 1) as f32 + 0.5) * TILE_SIZE as f32;
+        w.colonists[3].x = w.colonists[3].target_x;
+        w.colonists[3].y = w.colonists[3].target_y;
+        for _ in 0..35 {
+            w.step_simulation(0.05);
+        }
+        assert!(w.sapling_plots[sp_idx].planted);
+        assert_eq!(w.sapling_plots[sp_idx].stage, 0);
+
+        let props_before = w.props.len();
+        for _ in 0..300 {
+            w.step_simulation(0.05);
+        }
+        assert_eq!(w.sapling_plots[sp_idx].stage, 1);
+        for _ in 0..400 {
+            w.step_simulation(0.05);
+        }
+        assert!(w.props.len() > props_before);
+        // La zona de siembra sigue guardada aunque el árbol maduró, y no vuelve a replantar hasta que se tale
+        assert!(w.sapling_plots[sp_idx].active);
+        assert!(!w.sapling_plots[sp_idx].planted);
+        assert!(w.has_tree_on_tile(rx, ry + 1));
+        assert_eq!(w.sapling_tasks_count, 0);
+
+        w.props.retain(|p| {
+            !(p.kind == PropKind::Tree
+                && (p.x / TILE_SIZE as f32).floor() as usize == rx
+                && (p.y / TILE_SIZE as f32).floor() as usize == ry + 1)
+        });
+        w.recount_storage_totals();
+        assert_eq!(w.sapling_tasks_count, 1);
+    }
+
+    #[test]
+    fn rimworld_drag_line_and_rect_tools_and_durability_manual_work() {
+        let mut w = World::new(2028, 320, 180);
+        let rx = (w.refuge_x / TILE_SIZE as f32).floor() as usize;
+        let ry = (w.refuge_y / TILE_SIZE as f32).floor() as usize;
+        for gy in (ry - 3)..=(ry + 3) {
+            for gx in (rx - 3)..=(rx + 5) {
+                let idx = gy * w.grid_w + gx;
+                w.tiles[idx].kind = TileKind::Earth;
+                w.tiles[idx].variant = 0;
+                w.walls[idx].state = WallState::None;
+                w.floors[idx].state = FloorState::None;
+            }
+        }
+
+        // Arrastre lineal ortogonal para Paredes (herramienta 6): prevalece eje horizontal
+        assert!(w.apply_brush_line_tiles(6, rx + 1, ry - 2, rx + 4, ry - 1));
+        assert_eq!(w.wall_blueprints_count, 4);
+        assert_eq!(w.walls[(ry - 2) * w.grid_w + (rx + 1)].max_durability, 260);
+
+        // Arrastre rectangular para Suelo (herramienta 8): 2x2 losetas
+        assert!(w.apply_brush_rect_tiles(8, rx + 1, ry + 1, rx + 2, ry + 2, 0));
+        assert_eq!(w.floor_blueprints_count, 4);
+
+        // Metadatos del Manual y durabilidad por defecto de objetos
+        assert_eq!(FloorItemKind::Chisel.category_es(), "Herramienta");
+        assert_eq!(FloorItemKind::Chisel.default_durability(), 120);
+        assert!(FloorItemKind::StatueItem.usage_es().contains("moral"));
     }
 }

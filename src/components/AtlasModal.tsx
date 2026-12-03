@@ -123,14 +123,15 @@ export function AtlasModal({ seed, getAtlasPng, getWorldPng, onClose }: AtlasMod
           {tab === 'atlas' ? (
             <p className="text-xs text-[#9fb09e] text-center max-w-2xl">
               Fila 1: Tierra (4 biomas · 64×64) y Piedra (4 variantes 64×64) · Fila 2: Mar sereno y 4 Árboles (Roble,
-              Pino, Sauce, Palma · 64×64) · Fila 3: Refugio, Arbustos y Recursos · Fila 4: 5 Herramientas 48×48 (Pala,
-              Pico, Espada, Hacha, Azada), Palos y 4 maderas de bioma · Filas 5–6: Colonos humanos · Fila 7: Paredes
-              conectadas de troncos 64×64 · Fila 8: Mesa del Carpintero, Suelo de tablones, Puerta y 5 piezas de
-              carpintería · Fila 9: Arena costera, Papas, Zanahorias y Semillas (592×704).
+              Pino, Sauce, Palma · 64×64) · Fila 3: Refugio, Arbustos y Recursos · Fila 4: Herramientas 48×48 (Pala,
+              Pico, Espada, Hacha, Azada), Palos y Maderas · Filas 5–6: Colonos humanos (incluye Cincel de Masón) · Fila
+              7: Paredes conectadas 64×64 · Fila 8: Carpintería · Fila 9: Arena, Papas, Zanahorias y Semillas · Fila 10:
+              Cantería (Mesa de Cantero, Horno, Estatua 64×64; Carbón, Mena de Carbón, Cincel, Ladrillos 48×48) · Fila 11:
+              Brote 48×48 y crecimiento arbóreo en 3 etapas (Pequeño → Mediano → Grande) (592×848).
             </p>
           ) : (
             <p className="text-xs text-[#9fb09e] text-center">
-              Distribución completa de mar, costas, mesetas de piedra y refugio central para la semilla{' '}
+              Distribución completa de mar, lagos interiores, costas, mesetas de piedra y refugio central para la semilla{' '}
               <span className="font-mono-num text-[#e5b869]">{seed}</span>.
             </p>
           )}

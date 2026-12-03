@@ -9,8 +9,12 @@ pub const TILE_SIZE: i32 = 64;
 /// Coste de construcción en materiales almacenados o cargados.
 pub const WOOD_WALL_COST: i32 = 3;
 pub const WOOD_BENCH_COST: i32 = 6;
+pub const MASON_BENCH_STONE_COST: i32 = 5;
 pub const PLANK_FLOOR_COST: i32 = 2;
 pub const WOOD_DOOR_PLANK_COST: i32 = 3;
+pub const FURNACE_BRICK_COST: i32 = 4;
+pub const FURNACE_COAL_COST: i32 = 0;
+pub const STATUE_BRICK_COST: i32 = 5;
 
 pub const COLONIST_WANDER_RADIUS: f32 = 175.0;
 pub const COLONIST_HOME_LEASH_RADIUS: f32 = 250.0;
@@ -89,6 +93,19 @@ impl BiomeArchetype {
         }
     }
 
+    /// Selecciona el arquetipo según una guía elegida por el jugador (`0 = Aleatorio por semilla`, `1..=6 = específico`).
+    pub fn from_seed_and_guide(seed: u64, guide_code: u8) -> Self {
+        match guide_code {
+            1 => BiomeArchetype::TemperateContinent,
+            2 => BiomeArchetype::MountainRidge,
+            3 => BiomeArchetype::Archipelago,
+            4 => BiomeArchetype::CoastalPeninsula,
+            5 => BiomeArchetype::LushWetland,
+            6 => BiomeArchetype::AridPlateau,
+            _ => Self::from_seed(seed),
+        }
+    }
+
     pub fn label_es(self) -> &'static str {
         match self {
             BiomeArchetype::TemperateContinent => "Continente Templado",
@@ -109,7 +126,8 @@ pub enum ProfessionKind {
     Doctor = 3,     // Médico
     Hauler = 4,     // Transportador
     Builder = 5,    // Constructor
-    Cook = 6,       // Cocinero (incluye oficios artesanales/carpintería)
+    Cook = 6,       // Cocinero (incluye oficios de carpintería)
+    Mason = 7,      // Masón (cantería, ladrillos, hornos y estatuas)
 }
 
 impl ProfessionKind {
@@ -122,6 +140,7 @@ impl ProfessionKind {
             4 => Some(ProfessionKind::Hauler),
             5 => Some(ProfessionKind::Builder),
             6 => Some(ProfessionKind::Cook),
+            7 => Some(ProfessionKind::Mason),
             _ => None,
         }
     }
@@ -135,10 +154,11 @@ impl ProfessionKind {
             ProfessionKind::Hauler => "Transportador",
             ProfessionKind::Builder => "Constructor",
             ProfessionKind::Cook => "Cocinero",
+            ProfessionKind::Mason => "Masón",
         }
     }
 
-    pub fn all() -> [ProfessionKind; 7] {
+    pub fn all() -> [ProfessionKind; 8] {
         [
             ProfessionKind::Lumberjack,
             ProfessionKind::Miner,
@@ -147,6 +167,7 @@ impl ProfessionKind {
             ProfessionKind::Hauler,
             ProfessionKind::Builder,
             ProfessionKind::Cook,
+            ProfessionKind::Mason,
         ]
     }
 }
@@ -199,6 +220,8 @@ pub enum WallState {
 pub struct WallCell {
     pub state: WallState,
     pub progress: f32,
+    pub durability: u16,
+    pub max_durability: u16,
     pub reserved_by: Option<u32>,
 }
 
@@ -207,6 +230,8 @@ impl Default for WallCell {
         Self {
             state: WallState::None,
             progress: 0.0,
+            durability: 0,
+            max_durability: 0,
             reserved_by: None,
         }
     }
@@ -235,6 +260,8 @@ pub enum FloorState {
 pub struct FloorCell {
     pub state: FloorState,
     pub progress: f32,
+    pub durability: u16,
+    pub max_durability: u16,
     pub reserved_by: Option<u32>,
 }
 
@@ -243,19 +270,31 @@ impl Default for FloorCell {
         Self {
             state: FloorState::None,
             progress: 0.0,
+            durability: 0,
+            max_durability: 0,
             reserved_by: None,
         }
     }
 }
 
-/// Recetas disponibles en la Mesa del Carpintero.
+/// Tipo de taller artesanal colocable en el mapa.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BenchKind {
+    Carpenter = 0, // Mesa del Carpintero (madera -> tablones, vasos, cubos, puertas, barriles)
+    Mason = 1,     // Mesa de Cantero (piedra + carbón -> ladrillos, hornos, estatuas)
+}
+
+/// Recetas disponibles en las mesas artesanales (Carpintero 0..=4 y Cantero 5..=7).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CraftRecipe {
-    Planks = 0, // 2 Madera -> 4 Tablones
-    Cup = 1,    // 1 Tablón -> 2 Vasos
-    Bucket = 2, // 2 Tablones -> 1 Cubo
-    Door = 3,   // 3 Tablones -> 1 Puerta portátil
-    Barrel = 4, // 3 Tablones -> 1 Barril artesanal
+    Planks = 0,      // 2 Madera -> 4 Tablones
+    Cup = 1,         // 1 Tablón -> 2 Vasos
+    Bucket = 2,      // 2 Tablones -> 1 Cubo
+    Door = 3,        // 3 Tablones -> 1 Puerta portátil
+    Barrel = 4,      // 3 Tablones -> 1 Barril artesanal
+    StoneBricks = 5, // 2 Piedra -> 4 Ladrillos de piedra
+    Furnace = 6,     // 4 Ladrillos -> 1 Horno portátil (sin carbón)
+    Statue = 7,      // 5 Ladrillos -> 1 Estatua portátil
 }
 
 impl CraftRecipe {
@@ -265,7 +304,17 @@ impl CraftRecipe {
             2 => CraftRecipe::Bucket,
             3 => CraftRecipe::Door,
             4 => CraftRecipe::Barrel,
+            5 => CraftRecipe::StoneBricks,
+            6 => CraftRecipe::Furnace,
+            7 => CraftRecipe::Statue,
             _ => CraftRecipe::Planks,
+        }
+    }
+
+    pub fn bench_kind(self) -> BenchKind {
+        match self {
+            CraftRecipe::StoneBricks | CraftRecipe::Furnace | CraftRecipe::Statue => BenchKind::Mason,
+            _ => BenchKind::Carpenter,
         }
     }
 
@@ -276,6 +325,9 @@ impl CraftRecipe {
             CraftRecipe::Bucket => "Cubo de riego",
             CraftRecipe::Door => "Puerta de madera",
             CraftRecipe::Barrel => "Barril artesanal",
+            CraftRecipe::StoneBricks => "Ladrillos de piedra",
+            CraftRecipe::Furnace => "Horno de piedra",
+            CraftRecipe::Statue => "Estatua tallada",
         }
     }
 
@@ -285,12 +337,19 @@ impl CraftRecipe {
 
     pub fn ingredient_cost(self) -> i32 {
         match self {
-            CraftRecipe::Planks => 2, // Madera
-            CraftRecipe::Cup => 1,    // Tablón
-            CraftRecipe::Bucket => 2, // Tablones
-            CraftRecipe::Door => 3,   // Tablones
-            CraftRecipe::Barrel => 3, // Tablones
+            CraftRecipe::Planks => 2,      // Madera
+            CraftRecipe::Cup => 1,         // Tablón
+            CraftRecipe::Bucket => 2,      // Tablones
+            CraftRecipe::Door => 3,        // Tablones
+            CraftRecipe::Barrel => 3,      // Tablones
+            CraftRecipe::StoneBricks => 2, // Piedra
+            CraftRecipe::Furnace => 4,     // Ladrillos de piedra
+            CraftRecipe::Statue => 5,      // Ladrillos de piedra
         }
+    }
+
+    pub fn coal_cost(self) -> i32 {
+        0
     }
 
     pub fn output_item(self) -> FloorItemKind {
@@ -300,14 +359,21 @@ impl CraftRecipe {
             CraftRecipe::Bucket => FloorItemKind::WoodenBucket,
             CraftRecipe::Door => FloorItemKind::WoodenDoor,
             CraftRecipe::Barrel => FloorItemKind::WoodenBarrel,
+            CraftRecipe::StoneBricks => FloorItemKind::StoneBrick,
+            CraftRecipe::Furnace => FloorItemKind::FurnaceItem,
+            CraftRecipe::Statue => FloorItemKind::StatueItem,
         }
     }
 
     pub fn output_qty(self) -> i32 {
         match self {
-            CraftRecipe::Planks => 4,
+            CraftRecipe::Planks | CraftRecipe::StoneBricks => 4,
             CraftRecipe::Cup => 2,
-            CraftRecipe::Bucket | CraftRecipe::Door | CraftRecipe::Barrel => 1,
+            CraftRecipe::Bucket
+            | CraftRecipe::Door
+            | CraftRecipe::Barrel
+            | CraftRecipe::Furnace
+            | CraftRecipe::Statue => 1,
         }
     }
 
@@ -318,6 +384,9 @@ impl CraftRecipe {
             CraftRecipe::Bucket => 1.15,
             CraftRecipe::Door => 1.35,
             CraftRecipe::Barrel => 1.30,
+            CraftRecipe::StoneBricks => 1.15,
+            CraftRecipe::Furnace => 1.45,
+            CraftRecipe::Statue => 1.60,
         }
     }
 }
@@ -328,10 +397,11 @@ pub enum BenchState {
     Built = 1,
 }
 
-/// Mesa del Carpintero colocable en el mapa para fabricar tablones, vasos, cubos, puertas y barriles.
+/// Mesa de trabajo colocable (Carpintero o Cantero) para fabricar bienes y estructuras.
 #[derive(Clone, Debug)]
 pub struct CarpenterBench {
     pub id: u32,
+    pub kind: BenchKind,
     pub gx: usize,
     pub gy: usize,
     pub x: f32,
@@ -342,7 +412,75 @@ pub struct CarpenterBench {
     pub active_recipe: CraftRecipe,
     pub auto_craft: bool,
     pub queued_orders: i32,
+    pub durability: u16,
+    pub max_durability: u16,
     pub reserved_by: Option<u32>,
+}
+
+/// Estructuras utilitarias y monumentos de mampostería emplazados sobre una loseta.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StructureState {
+    None = 0,
+    FurnaceBlueprint = 1,
+    Furnace = 2,
+    StatueBlueprint = 3,
+    Statue = 4,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct StructureCell {
+    pub state: StructureState,
+    pub progress: f32,
+    pub durability: u16,
+    pub max_durability: u16,
+    pub reserved_by: Option<u32>,
+}
+
+impl Default for StructureCell {
+    fn default() -> Self {
+        Self {
+            state: StructureState::None,
+            progress: 0.0,
+            durability: 0,
+            max_durability: 0,
+            reserved_by: None,
+        }
+    }
+}
+
+/// Estado temporal de previsualización de arrastre estilo RimWorld en el canvas.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DragPreviewState {
+    pub active: bool,
+    pub tool_code: u8,
+    pub start_gx: usize,
+    pub start_gy: usize,
+    pub end_gx: usize,
+    pub end_gy: usize,
+}
+
+/// Celda de árbol joven plantado por los colonos que crece en 3 etapas (Pequeño -> Mediano -> Grande).
+#[derive(Clone, Copy, Debug)]
+pub struct SaplingCell {
+    pub active: bool,
+    pub species: u8,
+    pub planted: bool,
+    pub stage: u8, // 0 = Pequeño, 1 = Mediano, 2 = Grande (se convierte en WorldProp::Tree)
+    pub growth: f32,
+    pub reserved_by: Option<u32>,
+}
+
+impl Default for SaplingCell {
+    fn default() -> Self {
+        Self {
+            active: false,
+            species: 0,
+            planted: false,
+            stage: 0,
+            growth: 0.0,
+            reserved_by: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -422,7 +560,7 @@ impl Default for FarmCell {
 }
 
 /// Tipos de objetos físicos tirados en el suelo o depositados en zonas de almacenamiento.
-/// Sus códigos 0..=20 coinciden directamente con `carry_kind` en `pixel_art::generate_colonist_frame`.
+/// Sus códigos 0..=26 coinciden directamente con `carry_kind` en `pixel_art::generate_colonist_frame`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FloorItemKind {
     Wood = 0,          // Madera de Roble
@@ -446,6 +584,12 @@ pub enum FloorItemKind {
     WoodenBarrel = 18, // Barril artesanal
     PotatoSeed = 19,   // Semillas de Papa
     CarrotSeed = 20,   // Semillas de Zanahoria
+    Coal = 21,         // Carbón mineral
+    Chisel = 22,       // Cincel de masón
+    StoneBrick = 23,   // Ladrillos de piedra
+    FurnaceItem = 24,  // Horno de piedra portátil
+    StatueItem = 25,   // Estatua tallada portátil
+    TreeSapling = 26,  // Brote de árbol plantable
 }
 
 impl FloorItemKind {
@@ -471,7 +615,13 @@ impl FloorItemKind {
             17 => FloorItemKind::WoodenDoor,
             18 => FloorItemKind::WoodenBarrel,
             19 => FloorItemKind::PotatoSeed,
-            _ => FloorItemKind::CarrotSeed,
+            20 => FloorItemKind::CarrotSeed,
+            21 => FloorItemKind::Coal,
+            22 => FloorItemKind::Chisel,
+            23 => FloorItemKind::StoneBrick,
+            24 => FloorItemKind::FurnaceItem,
+            25 => FloorItemKind::StatueItem,
+            _ => FloorItemKind::TreeSapling,
         }
     }
 
@@ -514,6 +664,7 @@ impl FloorItemKind {
             ToolKind::Sword => Some(FloorItemKind::Sword),
             ToolKind::Axe => Some(FloorItemKind::Axe),
             ToolKind::Hoe => Some(FloorItemKind::Hoe),
+            ToolKind::Chisel => Some(FloorItemKind::Chisel),
         }
     }
 
@@ -524,6 +675,7 @@ impl FloorItemKind {
             FloorItemKind::Sword => Some(ToolKind::Sword),
             FloorItemKind::Axe => Some(ToolKind::Axe),
             FloorItemKind::Hoe => Some(ToolKind::Hoe),
+            FloorItemKind::Chisel => Some(ToolKind::Chisel),
             _ => None,
         }
     }
@@ -551,6 +703,158 @@ impl FloorItemKind {
             FloorItemKind::WoodenBarrel => "Barril de madera",
             FloorItemKind::PotatoSeed => "Semillas de Papa",
             FloorItemKind::CarrotSeed => "Semillas de Zanahoria",
+            FloorItemKind::Coal => "Carbón",
+            FloorItemKind::Chisel => "Cincel",
+            FloorItemKind::StoneBrick => "Ladrillos de piedra",
+            FloorItemKind::FurnaceItem => "Horno portátil",
+            FloorItemKind::StatueItem => "Estatua portátil",
+            FloorItemKind::TreeSapling => "Brote de árbol",
+        }
+    }
+
+    /// Categoría de manual del objeto para inspección en el juego.
+    pub fn category_es(self) -> &'static str {
+        match self {
+            FloorItemKind::Wood
+            | FloorItemKind::WoodPine
+            | FloorItemKind::WoodWillow
+            | FloorItemKind::WoodPalm
+            | FloorItemKind::Sticks => "Material de madera",
+            FloorItemKind::Stone | FloorItemKind::Coal => "Mineral y combustible",
+            FloorItemKind::Plank | FloorItemKind::StoneBrick => "Material procesado",
+            FloorItemKind::Berries | FloorItemKind::Potato | FloorItemKind::Carrot => "Alimento",
+            FloorItemKind::Shovel
+            | FloorItemKind::Pickaxe
+            | FloorItemKind::Axe
+            | FloorItemKind::Hoe
+            | FloorItemKind::Chisel => "Herramienta",
+            FloorItemKind::Sword => "Arma",
+            FloorItemKind::PotatoSeed | FloorItemKind::CarrotSeed | FloorItemKind::TreeSapling => {
+                "Semilla y brote"
+            }
+            FloorItemKind::WoodenCup
+            | FloorItemKind::WoodenBucket
+            | FloorItemKind::WoodenDoor
+            | FloorItemKind::WoodenBarrel
+            | FloorItemKind::FurnaceItem
+            | FloorItemKind::StatueItem => "Mobiliario y estructura",
+        }
+    }
+
+    /// Durabilidad máxima base del objeto al crearse o aparecer en el mundo.
+    pub fn default_durability(self) -> u16 {
+        match self {
+            FloorItemKind::Sword => 150,
+            FloorItemKind::Shovel
+            | FloorItemKind::Pickaxe
+            | FloorItemKind::Axe
+            | FloorItemKind::Hoe
+            | FloorItemKind::Chisel => 120,
+            FloorItemKind::WoodenCup => 80,
+            FloorItemKind::WoodenBucket => 140,
+            FloorItemKind::WoodenBarrel => 200,
+            FloorItemKind::WoodenDoor => 220,
+            FloorItemKind::FurnaceItem => 400,
+            FloorItemKind::StatueItem => 500,
+            FloorItemKind::StoneBrick | FloorItemKind::Stone | FloorItemKind::Coal => 160,
+            FloorItemKind::Berries | FloorItemKind::Potato | FloorItemKind::Carrot => 60,
+            _ => 100,
+        }
+    }
+
+    /// Explicación clara en el Manual sobre para qué se utiliza el objeto.
+    pub fn usage_es(self) -> &'static str {
+        match self {
+            FloorItemKind::Wood
+            | FloorItemKind::WoodPine
+            | FloorItemKind::WoodWillow
+            | FloorItemKind::WoodPalm => {
+                "Sirve para levantar paredes de troncos (3), construir mesas de carpintero (6) o aserrar tablones en el taller."
+            }
+            FloorItemKind::Sticks => {
+                "Ramas ligeras obtenidas al limpiar arbustos; útiles como leña seca y reserva rápida del almacén."
+            }
+            FloorItemKind::Stone => {
+                "Materia prima extraída de rocas y menas. Se usa para construir Mesas de Cantero (5) y tallar ladrillos."
+            }
+            FloorItemKind::Coal => {
+                "Combustible mineral denso extraído de vetas oscuras; sirve de reserva energética y futura fundición."
+            }
+            FloorItemKind::Berries | FloorItemKind::Potato | FloorItemKind::Carrot => {
+                "Alimento almacenado de la colonia obtenido al recolectar arbustos o cosechar cultivos."
+            }
+            FloorItemKind::Shovel => {
+                "Acelera el plantado de brotes forestales y las tareas de movimiento de tierra."
+            }
+            FloorItemKind::Pickaxe => {
+                "Herramienta indispensable para minar piedra y vetas de carbón (+50% velocidad)."
+            }
+            FloorItemKind::Sword => {
+                "Arma de defensa básica que también ayuda a despejar maleza y arbustos densos."
+            }
+            FloorItemKind::Axe => {
+                "Herramienta principal del leñador para talar árboles maduros y cortar arbustos (+50% velocidad)."
+            }
+            FloorItemKind::Hoe => {
+                "Herramienta agrícola para sembrar semillas y cosechar papas o zanahorias (+50% velocidad)."
+            }
+            FloorItemKind::Chisel => {
+                "Herramienta del masón que acelera el tallado en la Mesa de Cantero (+45%) y mampostería."
+            }
+            FloorItemKind::Plank => {
+                "Madera aserrada en carpintería. Sirve para colocar suelos (2), fabricar puertas (3), vasos, cubos y barriles."
+            }
+            FloorItemKind::WoodenCup => {
+                "Utensilio doméstico que mejora el confort y la recuperación de energía al descansar o dormir."
+            }
+            FloorItemKind::WoodenBucket => {
+                "Acelera el riego y crecimiento de los cultivos hasta +40% (máximo 4 cubos efectivos)."
+            }
+            FloorItemKind::WoodenDoor => {
+                "Hoja de puerta lista para instalarse al instante al colocar un plano de Puerta."
+            }
+            FloorItemKind::WoodenBarrel => {
+                "Contenedor artesanal que aporta mayor confort en la colonia y refuerza el descanso."
+            }
+            FloorItemKind::PotatoSeed => {
+                "Se siembra en zonas de Cultivo marcadas como Papas para producir alimento y más semillas."
+            }
+            FloorItemKind::CarrotSeed => {
+                "Se siembra en zonas de Cultivo marcadas como Zanahorias para cosechas rápidas."
+            }
+            FloorItemKind::StoneBrick => {
+                "Bloques tallados en la Mesa de Cantero. Sirven para fabricar Hornos portátiles (4) y Estatuas (5)."
+            }
+            FloorItemKind::FurnaceItem => {
+                "Horno portátil fabricado en cantería. Colócalo con la herramienta Horno para calentar el asentamiento."
+            }
+            FloorItemKind::StatueItem => {
+                "Escultura portátil tallada en cantería. Colócala con la herramienta Estatua para dar aura moral (+12%)."
+            }
+            FloorItemKind::TreeSapling => {
+                "Brote replantable que los colonos siembran en zonas de Plantar para regenerar árboles."
+            }
+        }
+    }
+
+    /// Origen o receta breve mostrada en el Manual del objeto.
+    pub fn recipe_hint_es(self) -> &'static str {
+        match self {
+            FloorItemKind::Plank => "Mesa de Carpintero: 2 Madera → 4 Tablones",
+            FloorItemKind::WoodenCup => "Mesa de Carpintero: 1 Tablón → 2 Vasos",
+            FloorItemKind::WoodenBucket => "Mesa de Carpintero: 2 Tablones → 1 Cubo",
+            FloorItemKind::WoodenDoor => "Mesa de Carpintero: 3 Tablones → 1 Puerta",
+            FloorItemKind::WoodenBarrel => "Mesa de Carpintero: 3 Tablones → 1 Barril",
+            FloorItemKind::StoneBrick => "Mesa de Cantero: 2 Piedra → 4 Ladrillos",
+            FloorItemKind::FurnaceItem => "Mesa de Cantero: 4 Ladrillos → 1 Horno",
+            FloorItemKind::StatueItem => "Mesa de Cantero: 5 Ladrillos → 1 Estatua",
+            FloorItemKind::Coal => "Extracción: minar vetas oscuras de carbón",
+            FloorItemKind::Stone => "Extracción: minar rocas o vetas grises",
+            FloorItemKind::TreeSapling => "Origen: tala de árboles o corte de arbustos",
+            FloorItemKind::PotatoSeed | FloorItemKind::CarrotSeed => {
+                "Origen: cosecha de parcelas o corte de arbustos"
+            }
+            _ => "Recurso / equipo inicial de la colonia",
         }
     }
 }
@@ -562,6 +866,8 @@ pub struct FloorItem {
     pub x: f32,
     pub y: f32,
     pub amount: i32,
+    pub durability: u16,
+    pub max_durability: u16,
     pub in_storage: bool,
     pub reserved_by: Option<u32>,
 }
@@ -642,22 +948,28 @@ pub enum ColonistIntent {
     BuildBench = 14,
     CraftCarpenter = 15,
     RelayOrder = 16,
+    BuildStructure = 17,
+    PlantTree = 18,
 }
 
 /// Valida que la herramienta equipada sea compatible con la labor:
 /// - No se puede picar piedra/mena con un Hacha (ni con Espada, Pala o Azada).
-/// - No se puede talar un árbol con un Pico (ni con Espada, Pala o Azada).
+/// - No se puede talar un árbol con un Pico (ni con Espada, Pala, Azada o Cincel).
 /// - Cortar arbustos requiere Hacha, Espada, Azada o manos libres.
-/// - Labrar/cosechar cultivos requiere Azada, Pala o manos libres.
+/// - Labrar/cosechar cultivos o plantar brotes requiere Azada, Pala o manos libres.
 pub fn tool_compatible_with_intent(tool: ToolKind, intent: ColonistIntent) -> bool {
     match intent {
         ColonistIntent::GatherWood => matches!(tool, ToolKind::Axe | ToolKind::None),
-        ColonistIntent::GatherStone => matches!(tool, ToolKind::Pickaxe | ToolKind::None),
+        ColonistIntent::GatherStone => {
+            matches!(tool, ToolKind::Pickaxe | ToolKind::Chisel | ToolKind::None)
+        }
         ColonistIntent::CutShrub => matches!(
             tool,
             ToolKind::Axe | ToolKind::Sword | ToolKind::Hoe | ToolKind::None
         ),
-        ColonistIntent::TendFarm => matches!(tool, ToolKind::Hoe | ToolKind::Shovel | ToolKind::None),
+        ColonistIntent::TendFarm | ColonistIntent::PlantTree => {
+            matches!(tool, ToolKind::Hoe | ToolKind::Shovel | ToolKind::None)
+        }
         _ => true,
     }
 }
@@ -687,6 +999,8 @@ pub struct Colonist {
     pub target_floor_tile: Option<usize>,
     pub target_bench_id: Option<u32>,
     pub target_farm_tile: Option<usize>,
+    pub target_structure_tile: Option<usize>,
+    pub target_sapling_tile: Option<usize>,
     pub target_colonist_id: Option<u32>,
     pub order_confirmed: bool,
     pub order_wait_timer: f32,

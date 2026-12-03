@@ -158,13 +158,22 @@ fn draw_tool_in_hand(sp: &mut Sprite, tool: ToolKind, hx: f32, hy: f32, dir_x: f
             sp.fill_rect(blade_x, iy - 1, 4, 2, steel);
             sp.fill_rect(blade_x + if side < 0.0 { 0 } else { 3 }, iy + 1, 1, 2, steel_hi);
         }
+        ToolKind::Chisel => {
+            sp.fill_capsule(bx, by, tx - side * 1.5, ty + 2.0, 0.9, wood);
+            let ix = (tx - side * 1.0).round() as i32;
+            let iy = (ty + 1.0).round() as i32;
+            sp.fill_capsule(ix as f32, iy as f32, tx + side * 1.2, ty - 2.5, 0.8, steel);
+            sp.set((tx + side * 1.2).round() as i32, (ty - 2.5).round() as i32, steel_hi);
+        }
         ToolKind::None => {}
     }
 }
 
 /// Genera un sprite 48x48 de colono HUMANO procedural en vista centinela con manos visibles, herramientas y carga.
 /// `facing`: 0 = Sur (frente), 1 = Este (derecha), 2 = Norte (espalda), 3 = Oeste (izquierda).
-/// `carry_kind`: 0=roble, 1=piedra, 2=bayas, 3..7=herramientas, 8=papas, 9=zanahorias, 10=palos, 11=pino, 12=sauce, 13=palma, 14..18=carpintería, 19=sem.papa, 20=sem.zanahoria.
+/// `carry_kind`: 0=roble, 1=piedra, 2=bayas, 3..7=herramientas, 8=papas, 9=zanahorias, 10=palos,
+/// 11..13=maderas, 14..18=carpintería, 19..20=semillas, 21=carbón, 22=cincel, 23=ladrillos,
+/// 24=horno, 25=estatua, 26=brote de árbol.
 pub fn generate_colonist_frame(
     app: &ColonistAppearance,
     anim: ColonistAnim,
@@ -409,12 +418,45 @@ pub fn generate_colonist_frame(
                 sp.fill_rect(bx - 1, by - 1, 2, 2, rgba(232, 208, 136, 255));
                 sp.set(bx + 1, by - 5, rgba(102, 174, 74, 255));
             }
-            _ => {
+            20 => {
                 // Saco de semillas de zanahoria (20)
                 sp.fill_ellipse(bx as f32, by as f32, 4.2, 3.6, rgba(188, 128, 78, 255));
                 sp.fill_rect(bx - 2, by - 4, 4, 2, rgba(224, 162, 108, 255));
                 sp.fill_rect(bx - 1, by - 1, 2, 2, rgba(242, 124, 38, 255));
                 sp.set(bx + 1, by - 5, rgba(102, 174, 74, 255));
+            }
+            21 => {
+                // Trozos de Carbón mineral
+                sp.fill_ellipse(bx as f32, by as f32, 4.8, 3.4, rgba(24, 26, 32, 255));
+                sp.fill_ellipse((bx - 1) as f32, (by - 1) as f32, 2.2, 1.5, rgba(84, 96, 116, 255));
+                sp.set(bx + 2, by, rgba(194, 112, 58, 255));
+            }
+            22 => {
+                // Cincel de masón
+                draw_tool_in_hand(&mut sp, ToolKind::Chisel, (bx - 2) as f32, (by + 3) as f32, 1.0, false, 0);
+            }
+            23 => {
+                // Ladrillos de piedra
+                sp.fill_rect(bx - 5, by - 2, 10, 3, rgba(124, 134, 142, 255));
+                sp.fill_rect(bx - 4, by - 4, 8, 2, rgba(168, 178, 186, 255));
+                sp.fill_rect(bx - 5, by + 1, 10, 2, rgba(86, 94, 102, 255));
+            }
+            24 => {
+                // Horno de piedra portátil
+                sp.fill_rect(bx - 4, by - 4, 8, 7, rgba(108, 114, 122, 255));
+                sp.fill_rect(bx - 2, by - 1, 4, 4, rgba(232, 112, 44, 255));
+            }
+            25 => {
+                // Estatua portátil
+                sp.fill_rect(bx - 3, by - 5, 6, 8, rgba(164, 174, 182, 255));
+                sp.fill_rect(bx - 2, by - 6, 4, 2, rgba(226, 184, 84, 255));
+            }
+            _ => {
+                // Brote de árbol (26)
+                sp.fill_ellipse(bx as f32, (by + 2) as f32, 3.5, 2.0, rgba(94, 64, 40, 255));
+                sp.fill_rect(bx, by - 3, 1, 5, rgba(108, 74, 44, 255));
+                sp.fill_ellipse((bx - 2) as f32, (by - 3) as f32, 2.2, 1.5, rgba(88, 152, 66, 255));
+                sp.fill_ellipse((bx + 2) as f32, (by - 4) as f32, 2.2, 1.5, rgba(124, 184, 84, 255));
             }
         }
     }

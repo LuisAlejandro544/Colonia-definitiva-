@@ -175,3 +175,70 @@ export function IconFocus() {
     </svg>
   );
 }
+
+/** Icono de trozo de carbón mineral para fundición y hornos */
+export function IconCoal() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+      <path d="M5 16 L6.5 8.5 L12.5 5.5 L18.5 9.5 L17.5 17.5 L10 19 Z" fill="#2b3036" stroke="#101315" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M9 10 L13 8 L15.5 11.5" fill="none" stroke="#626d78" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="14.5" cy="14.5" r="1.4" fill="#e58746" />
+    </svg>
+  );
+}
+
+/** Icono de ladrillos de piedra tallada */
+export function IconBricks() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+      <rect x="3" y="6" width="11" height="5" rx="1" fill="#a2aab0" stroke="#141818" strokeWidth="1.3" />
+      <rect x="11" y="13" width="10" height="5" rx="1" fill="#848d94" stroke="#141818" strokeWidth="1.3" />
+      <rect x="3" y="13" width="7" height="5" rx="1" fill="#707980" stroke="#141818" strokeWidth="1.3" />
+      <rect x="15" y="6" width="6" height="5" rx="1" fill="#8f989f" stroke="#141818" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
+/** Icono de Mesa de Cantero con bloque y cincel */
+export function IconMasonBench() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+      <rect x="3" y="8" width="18" height="4.5" rx="1" fill="#9da7ad" stroke="#141818" strokeWidth="1.5" />
+      <path d="M6 12.5 V20 M18 12.5 V20 M7.5 16 H16.5" stroke="#687278" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M8 5 L13 8" stroke="#e5b869" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Icono de horno de ladrillos con brasa encendida */
+export function IconFurnace() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+      <path d="M5 20 V9 L9 4 H15 L19 9 V20 Z" fill="#8c949a" stroke="#141818" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M9 20 V14.5 C9 12.6, 15 12.6, 15 14.5 V20 Z" fill="#231815" stroke="#141818" strokeWidth="1.2" />
+      <circle cx="12" cy="17.2" r="2.1" fill="#f08238" />
+    </svg>
+  );
+}
+
+/** Icono de estatua de piedra tallada */
+export function IconStatue() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+      <rect x="6" y="17" width="12" height="3.5" rx="0.8" fill="#7c858b" stroke="#141818" strokeWidth="1.3" />
+      <path d="M9 17 L10 9.5 H14 L15 17 Z" fill="#a8b2b8" stroke="#141818" strokeWidth="1.3" />
+      <circle cx="12" cy="6.2" r="2.6" fill="#c3ccd1" stroke="#141818" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
+/** Icono de brote de árbol para reforestación */
+export function IconSapling() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+      <path d="M12 20 V11" stroke="#7d512d" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M12 13 C8.5 13, 6 10.5, 6.5 7.5 C9.5 7.5, 11.5 9.5, 12 13 Z" fill="#77b85e" stroke="#141818" strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M12 11.5 C12.5 8, 15 6, 18 6.5 C17.8 9.5, 15.5 11.5, 12 11.5 Z" fill="#95cf73" stroke="#141818" strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  );
+}

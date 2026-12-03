@@ -9,10 +9,11 @@ use super::pathfinding::{
     eject_point_outside_walls, is_body_wall_blocked_slice, move_with_wall_slide_slice,
 };
 use super::types::{
-    tool_compatible_with_intent, BenchState, ColonistIntent, CropKind, CropStage, FloorItemKind,
-    FloorState, Particle, ProfessionKind, TileBiome, TileCell, TileKind, WallState,
-    COLONIST_HOME_LEASH_RADIUS, PLANK_FLOOR_COST, TILE_SIZE, WOOD_BENCH_COST,
-    WOOD_DOOR_PLANK_COST, WOOD_WALL_COST,
+    tool_compatible_with_intent, BenchKind, BenchState, ColonistIntent, CropKind, CropStage,
+    FloorItemKind, FloorState, Particle, ProfessionKind, PropKind, SaplingCell, StructureCell,
+    StructureState, TileBiome, TileCell, TileKind, WallState, WorldProp,
+    COLONIST_HOME_LEASH_RADIUS, MASON_BENCH_STONE_COST, PLANK_FLOOR_COST, TILE_SIZE,
+    WOOD_BENCH_COST, WOOD_DOOR_PLANK_COST, WOOD_WALL_COST,
 };
 use super::World;
 
@@ -118,7 +119,57 @@ impl World {
             }
         }
 
-        // Chispas ocasionales de la hoguera del refugio
+        // Crecimiento gradual de brotes de árboles (Pequeño -> Mediano -> Árbol grande talable)
+        let mut promoted_trees: Vec<(f32, f32, u8)> = Vec::new();
+        for idx in 0..self.sapling_plots.len() {
+            let sp = &mut self.sapling_plots[idx];
+            if !sp.active || !sp.planted {
+                continue;
+            }
+            sp.growth = (sp.growth + dt * 0.048 * sun_mult).min(1.0);
+            let next_stage = if sp.growth >= 1.0 {
+                2
+            } else if sp.growth >= 0.45 {
+                1
+            } else {
+                0
+            };
+            if next_stage != sp.stage {
+                sp.stage = next_stage;
+                farm_stage_changed = true;
+            }
+            if sp.growth >= 1.0 {
+                let gx = idx % self.grid_w;
+                let gy = idx / self.grid_w;
+                let wx = (gx as f32 + 0.5) * TILE_SIZE as f32;
+                let wy = (gy as f32 + 0.5) * TILE_SIZE as f32;
+                promoted_trees.push((wx, wy, sp.species));
+                // La zona de siembra se conserva guardada para futuras replantaciones tras talar
+                sp.planted = false;
+                sp.stage = 0;
+                sp.growth = 0.0;
+                sp.reserved_by = None;
+                farm_stage_changed = true;
+            }
+        }
+        if !promoted_trees.is_empty() {
+            let mut next_pid = self.props.iter().map(|p| p.id).max().unwrap_or(0) + 1;
+            for (idx, (wx, wy, species)) in promoted_trees.into_iter().enumerate() {
+                self.props.push(WorldProp {
+                    id: next_pid,
+                    kind: PropKind::Tree,
+                    subtype: species % 4,
+                    x: wx,
+                    y: wy,
+                    amount: 4,
+                    sway_phase: (idx as f32 * 1.1) % std::f32::consts::TAU,
+                    designated: false,
+                });
+                next_pid += 1;
+            }
+        }
+
+        // Chispas ocasionales de la hoguera del refugio y de los hornos encendidos
         if self.tick_count % 14 == 0 {
             let mut rng = Rng::new(self.seed ^ self.tick_count);
             self.spawn_particle(
@@ -131,8 +182,47 @@ impl World {
                 0.85,
             );
         }
+        if self.tick_count % 18 == 0 && self.built_furnaces_count > 0 {
+            let mut furnace_embers: Vec<(f32, f32)> = Vec::new();
+            for (idx, sc) in self.structures.iter().enumerate() {
+                if sc.state == StructureState::Furnace {
+                    let gx = idx % self.grid_w;
+                    let gy = idx / self.grid_w;
+                    furnace_embers.push((
+                        (gx as f32 + 0.5) * TILE_SIZE as f32,
+                        (gy as f32 + 0.5) * TILE_SIZE as f32 - 22.0,
+                    ));
+                }
+            }
+            let mut rng = Rng::new(self.seed ^ self.tick_count ^ 0xF024);
+            for (fx, fy) in furnace_embers {
+                self.spawn_particle(
+                    fx + (rng.next_f32() - 0.5) * 6.0,
+                    fy,
+                    (rng.next_f32() - 0.5) * 8.0,
+                    -20.0 - rng.next_f32() * 12.0,
+                    rgba(250, 154, 62, 225),
+                    2,
+                    0.75,
+                );
+            }
+        }
 
-        // Aura social de Carisma + presencia del Líder: inspira a compañeros dentro de 140px
+        // Aura social de Carisma + presencia del Líder + Estatuas talladas (inspira dentro de 140..160px)
+        let statue_positions: Vec<(f32, f32)> = self
+            .structures
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.state == StructureState::Statue)
+            .map(|(idx, _)| {
+                let gx = idx % self.grid_w;
+                let gy = idx / self.grid_w;
+                (
+                    (gx as f32 + 0.5) * TILE_SIZE as f32,
+                    (gy as f32 + 0.5) * TILE_SIZE as f32,
+                )
+            })
+            .collect();
         let col_count = self.colonists.len();
         let positions_charisma: Vec<(u32, f32, f32, f32, bool)> = self
             .colonists
@@ -156,7 +246,14 @@ impl World {
                     best_bonus = aura;
                 }
             }
-            self.colonists[ci].morale_bonus = best_bonus;
+            for &(sx, sy) in &statue_positions {
+                let d2 = (sx - cx).powi(2) + (sy - cy).powi(2);
+                if d2 <= 160.0 * 160.0 {
+                    best_bonus = best_bonus.max(0.10) + 0.02;
+                    break;
+                }
+            }
+            self.colonists[ci].morale_bonus = best_bonus.min(0.32);
             if best_bonus >= 0.08 && (self.tick_count + self.colonists[ci].id as u64 * 11) % 68 == 0
             {
                 inspire_fx.push((cx, cy - 30.0));
@@ -266,6 +363,7 @@ impl World {
         let mut relay_fx: Vec<(f32, f32)> = Vec::new();
         let mut delivered_order_targets: Vec<u32> = Vec::new();
         let mut seed_consume_crops: Vec<CropKind> = Vec::new();
+        let mut consume_tree_saplings_count = 0i32;
         let mut focus_xp_gain: f32 = dt * 0.28;
         let mut changed_storage = farm_stage_changed;
 
@@ -286,16 +384,27 @@ impl World {
                 .find(|&&(id, _, _, _)| id == pid)
                 .map_or(0, |&(_, _, _, sub)| sub)
         };
+        let prop_amount_of = |pid: u32| -> i32 {
+            active_designated_props
+                .iter()
+                .find(|&&(id, _, _, _)| id == pid)
+                .map_or(0, |&(_, _, amt, _)| amt)
+        };
 
-        // Vasos y barriles artesanales mejoran la recuperación de descanso
-        let comfort_recovery_mult =
-            1.0 + ((self.cups + self.barrels * 2).min(6) as f32) * 0.05;
+        // Vasos, barriles y hornos encendidos mejoran la recuperación de descanso
+        let comfort_recovery_mult = 1.0
+            + ((self.cups + self.barrels * 2 + self.built_furnaces_count * 2).min(8) as f32) * 0.05;
 
         let mut available_wood = self.wood;
+        let mut available_stone = self.stone;
         let mut available_planks = self.planks;
+        let mut available_bricks = self.stone_bricks;
         let mut available_doors = self.crafted_doors;
+        let mut available_furnaces = self.crafted_furnaces;
+        let mut available_statues = self.crafted_statues;
         let mut avail_potato_seeds = self.potato_seeds;
         let mut avail_carrot_seeds = self.carrot_seeds;
+        let mut avail_tree_saplings = self.tree_saplings;
         let leader_pos = leader_id.and_then(|lid| {
             positions_charisma
                 .iter()
@@ -309,6 +418,8 @@ impl World {
         let floors_ref = &mut self.floors;
         let benches_ref = &mut self.benches;
         let farms_ref = &mut self.farm_plots;
+        let structures_ref = &mut self.structures;
+        let sapling_ref = &mut self.sapling_plots;
         let tiles_ref = &self.tiles;
         let tick_now = self.tick_count;
 
@@ -375,6 +486,8 @@ impl World {
                                             fl_s: &mut [super::types::FloorCell],
                                             bn_s: &mut [super::types::CarpenterBench],
                                             fm_s: &mut [super::types::FarmCell],
+                                            st_s: &mut [StructureCell],
+                                            sp_s: &mut [SaplingCell],
                                             rel_items: &mut Vec<u32>| {
                 if let Some(iid) = c.target_item_id.take() {
                     rel_items.push(iid);
@@ -407,6 +520,20 @@ impl World {
                         }
                     }
                 }
+                if let Some(sidx) = c.target_structure_tile.take() {
+                    if let Some(sc) = st_s.get_mut(sidx) {
+                        if sc.reserved_by == Some(c.id) {
+                            sc.reserved_by = None;
+                        }
+                    }
+                }
+                if let Some(spidx) = c.target_sapling_tile.take() {
+                    if let Some(sp) = sp_s.get_mut(spidx) {
+                        if sp.reserved_by == Some(c.id) {
+                            sp.reserved_by = None;
+                        }
+                    }
+                }
                 c.target_colonist_id = None;
             };
 
@@ -418,6 +545,8 @@ impl World {
                     floors_ref,
                     benches_ref,
                     farms_ref,
+                    structures_ref,
+                    sapling_ref,
                     &mut release_item_ids,
                 );
                 if let Some(carried) = col.carrying_item.take() {
@@ -456,6 +585,8 @@ impl World {
                         | ColonistIntent::BuildBench
                         | ColonistIntent::CraftCarpenter
                         | ColonistIntent::TendFarm
+                        | ColonistIntent::BuildStructure
+                        | ColonistIntent::PlantTree
                         | ColonistIntent::EquipTool
                         | ColonistIntent::PickupItem
                 );
@@ -489,6 +620,8 @@ impl World {
                     floors_ref,
                     benches_ref,
                     farms_ref,
+                    structures_ref,
+                    sapling_ref,
                     &mut release_item_ids,
                 );
                 col.target_prop_id = None;
@@ -628,6 +761,8 @@ impl World {
                         floors_ref,
                         benches_ref,
                         farms_ref,
+                        structures_ref,
+                        sapling_ref,
                         &mut release_item_ids,
                     );
                     col.work_progress = 0.0;
@@ -653,6 +788,8 @@ impl World {
                         floors_ref,
                         benches_ref,
                         farms_ref,
+                        structures_ref,
+                        sapling_ref,
                         &mut release_item_ids,
                     );
                     col.work_progress = 0.0;
@@ -664,20 +801,32 @@ impl World {
             }
 
             if col.intent == ColonistIntent::BuildBench {
-                let valid = col
+                let target_kind = col
                     .target_bench_id
-                    .and_then(|bid| benches_ref.iter().find(|b| b.id == bid))
-                    .map_or(false, |b| b.state == BenchState::Blueprint);
-                let has_wood = (col.carrying_item.map_or(false, |k| k.is_wood())
-                    && col.carry_amount >= WOOD_BENCH_COST)
-                    || available_wood >= WOOD_BENCH_COST;
-                if !valid || !has_wood {
+                    .and_then(|bid| benches_ref.iter().find(|b| b.id == bid && b.state == BenchState::Blueprint))
+                    .map(|b| b.kind);
+                let has_mat = match target_kind {
+                    Some(BenchKind::Carpenter) => {
+                        (col.carrying_item.map_or(false, |k| k.is_wood())
+                            && col.carry_amount >= WOOD_BENCH_COST)
+                            || available_wood >= WOOD_BENCH_COST
+                    }
+                    Some(BenchKind::Mason) => {
+                        (col.carrying_item == Some(FloorItemKind::Stone)
+                            && col.carry_amount >= MASON_BENCH_STONE_COST)
+                            || available_stone >= MASON_BENCH_STONE_COST
+                    }
+                    None => false,
+                };
+                if !has_mat {
                     release_col_reservations(
                         col,
                         walls_ref,
                         floors_ref,
                         benches_ref,
                         farms_ref,
+                        structures_ref,
+                        sapling_ref,
                         &mut release_item_ids,
                     );
                     col.work_progress = 0.0;
@@ -694,10 +843,12 @@ impl World {
                     .and_then(|bid| benches_ref.iter().find(|b| b.id == bid))
                     .map_or(false, |b| {
                         let need = b.active_recipe.ingredient_cost();
-                        let has_ing = if b.active_recipe.uses_raw_wood() {
-                            available_wood >= need
-                        } else {
-                            available_planks >= need
+                        let has_ing = match b.active_recipe {
+                            super::types::CraftRecipe::Planks => available_wood >= need,
+                            super::types::CraftRecipe::StoneBricks => available_stone >= need,
+                            super::types::CraftRecipe::Furnace
+                            | super::types::CraftRecipe::Statue => available_bricks >= need,
+                            _ => available_planks >= need,
                         };
                         b.state == BenchState::Built
                             && (b.auto_craft || b.queued_orders > 0)
@@ -710,6 +861,72 @@ impl World {
                         floors_ref,
                         benches_ref,
                         farms_ref,
+                        structures_ref,
+                        sapling_ref,
+                        &mut release_item_ids,
+                    );
+                    col.work_progress = 0.0;
+                    col.stuck_timer = 0.0;
+                    col.intent = ColonistIntent::Idle;
+                    col.anim = ColonistAnim::Idle;
+                    continue;
+                }
+            }
+
+            if col.intent == ColonistIntent::BuildStructure {
+                let st_kind = col
+                    .target_structure_tile
+                    .and_then(|idx| structures_ref.get(idx))
+                    .map(|s| s.state);
+                let has_mat = match st_kind {
+                    Some(StructureState::FurnaceBlueprint) => {
+                        (col.carrying_item == Some(FloorItemKind::FurnaceItem)
+                            && col.carry_amount >= 1)
+                            || available_furnaces >= 1
+                    }
+                    Some(StructureState::StatueBlueprint) => {
+                        (col.carrying_item == Some(FloorItemKind::StatueItem)
+                            && col.carry_amount >= 1)
+                            || available_statues >= 1
+                    }
+                    _ => false,
+                };
+                if !has_mat {
+                    release_col_reservations(
+                        col,
+                        walls_ref,
+                        floors_ref,
+                        benches_ref,
+                        farms_ref,
+                        structures_ref,
+                        sapling_ref,
+                        &mut release_item_ids,
+                    );
+                    col.work_progress = 0.0;
+                    col.stuck_timer = 0.0;
+                    col.intent = ColonistIntent::Idle;
+                    col.anim = ColonistAnim::Idle;
+                    continue;
+                }
+            }
+
+            if col.intent == ColonistIntent::PlantTree {
+                let valid = col
+                    .target_sapling_tile
+                    .and_then(|idx| sapling_ref.get(idx))
+                    .map_or(false, |sp| sp.active && !sp.planted);
+                let has_sapling = (col.carrying_item == Some(FloorItemKind::TreeSapling)
+                    && col.carry_amount >= 1)
+                    || avail_tree_saplings > 0;
+                if !valid || !has_sapling {
+                    release_col_reservations(
+                        col,
+                        walls_ref,
+                        floors_ref,
+                        benches_ref,
+                        farms_ref,
+                        structures_ref,
+                        sapling_ref,
                         &mut release_item_ids,
                     );
                     col.work_progress = 0.0;
@@ -734,6 +951,8 @@ impl World {
                         floors_ref,
                         benches_ref,
                         farms_ref,
+                        structures_ref,
+                        sapling_ref,
                         &mut release_item_ids,
                     );
                     col.work_progress = 0.0;
@@ -836,10 +1055,12 @@ impl World {
                 | ColonistIntent::GatherStone
                 | ColonistIntent::GatherFood
                 | ColonistIntent::CutShrub
-                | ColonistIntent::TendFarm => 28.0,
+                | ColonistIntent::TendFarm
+                | ColonistIntent::PlantTree => 28.0,
                 ColonistIntent::BuildWall
                 | ColonistIntent::BuildFloor
-                | ColonistIntent::BuildBench => 56.0,
+                | ColonistIntent::BuildBench
+                | ColonistIntent::BuildStructure => 56.0,
                 ColonistIntent::CraftCarpenter => 36.0,
                 ColonistIntent::RelayOrder => 44.0,
                 _ => 12.0,
@@ -859,6 +1080,8 @@ impl World {
                         floors_ref,
                         benches_ref,
                         farms_ref,
+                        structures_ref,
+                        sapling_ref,
                         &mut release_item_ids,
                     );
                     let tile_cx = ((col.x / TILE_SIZE as f32).floor() + 0.5) * TILE_SIZE as f32;
@@ -982,6 +1205,7 @@ impl World {
                     let tool_mult = match (col.intent, col.equipped_tool) {
                         (ColonistIntent::GatherWood, ToolKind::Axe) => 1.5,
                         (ColonistIntent::GatherStone, ToolKind::Pickaxe) => 1.5,
+                        (ColonistIntent::GatherStone, ToolKind::Chisel) => 1.3,
                         (ColonistIntent::GatherFood, ToolKind::Hoe)
                         | (ColonistIntent::GatherFood, ToolKind::Shovel) => 1.35,
                         _ => 1.0,
@@ -998,7 +1222,14 @@ impl World {
                                 let sp_sub = col.target_prop_id.map_or(0, prop_subtype_of);
                                 FloorItemKind::wood_from_tree_species(sp_sub)
                             }
-                            ColonistIntent::GatherStone => FloorItemKind::Stone,
+                            ColonistIntent::GatherStone => {
+                                let ore_sub = col.target_prop_id.map_or(1, prop_subtype_of);
+                                if ore_sub == 0 {
+                                    FloorItemKind::Coal
+                                } else {
+                                    FloorItemKind::Stone
+                                }
+                            }
                             _ => FloorItemKind::Berries,
                         };
                         col.carrying_item = Some(item_kind);
@@ -1013,8 +1244,24 @@ impl World {
                         if col.add_profession_xp(matching_prof, xp_gain) {
                             levelup_fx.push((col.x, col.y));
                         }
+                        if col.intent == ColonistIntent::GatherStone
+                            && col.has_profession(ProfessionKind::Mason)
+                            && col.add_profession_xp(ProfessionKind::Mason, 10)
+                        {
+                            levelup_fx.push((col.x, col.y));
+                        }
 
                         if let Some(pid) = col.target_prop_id {
+                            // Cada árbol derribado (último golpe) deja un brote de árbol replantable
+                            if col.intent == ColonistIntent::GatherWood && prop_amount_of(pid) <= 1 {
+                                drop_events.push((
+                                    FloorItemKind::TreeSapling,
+                                    col.x + 10.0,
+                                    col.y + 4.0,
+                                    1,
+                                    false,
+                                ));
+                            }
                             harvest_prop_ids.push((pid, item_kind as u8, col.x, col.y, false));
                         }
                         focus_xp_gain += 2.5;
@@ -1061,14 +1308,14 @@ impl World {
                                 true,
                             ));
                         }
-                        // Arbustos silvestres sueltan semillas recolectables ~50% de las veces
+                        // Arbustos silvestres sueltan semillas o algún brote de árbol joven
                         if (tick_now + col.id as u64) % 2 == 0 {
-                            let seed_kind = if (tick_now / 2 + col.id as u64) % 2 == 0 {
-                                FloorItemKind::PotatoSeed
-                            } else {
-                                FloorItemKind::CarrotSeed
+                            let drop_k = match (tick_now / 2 + col.id as u64) % 5 {
+                                0 | 1 => FloorItemKind::PotatoSeed,
+                                2 | 3 => FloorItemKind::CarrotSeed,
+                                _ => FloorItemKind::TreeSapling,
                             };
-                            drop_events.push((seed_kind, col.x + 6.0, col.y + 4.0, 1, false));
+                            drop_events.push((drop_k, col.x + 6.0, col.y + 4.0, 1, false));
                         }
                         focus_xp_gain += 2.0;
                         col.target_prop_id = None;
@@ -1154,6 +1401,12 @@ impl World {
                                 if consumed {
                                     wc.state = new_state;
                                     wc.progress = 1.0;
+                                    wc.max_durability = if new_state == WallState::WoodDoor {
+                                        220
+                                    } else {
+                                        260
+                                    };
+                                    wc.durability = wc.max_durability;
                                     wc.reserved_by = None;
                                     build_fx.push((col.target_x, col.target_y));
                                     if col.add_profession_xp(ProfessionKind::Builder, 30) {
@@ -1211,6 +1464,8 @@ impl World {
                                 if consumed {
                                     fc.state = FloorState::WoodPlank;
                                     fc.progress = 1.0;
+                                    fc.max_durability = fc.max_durability.max(180);
+                                    fc.durability = fc.max_durability;
                                     fc.reserved_by = None;
                                     build_fx.push((col.target_x, col.target_y));
                                     if col.add_profession_xp(ProfessionKind::Builder, 22) {
@@ -1237,7 +1492,9 @@ impl World {
                     col.facing = vector_to_facing(dx_final, dy_final);
                     col.anim = ColonistAnim::Work;
 
-                    let prof_level = col.profession_level(ProfessionKind::Builder);
+                    let prof_level = col
+                        .profession_level(ProfessionKind::Builder)
+                        .max(col.profession_level(ProfessionKind::Mason));
                     let mult = (1.0 + prof_level as f32 * 0.10)
                         * stat_phys
                         * morale_mult
@@ -1249,29 +1506,61 @@ impl World {
                         if let Some(bench) = benches_ref.iter_mut().find(|b| b.id == bid) {
                             bench.build_progress += dt * mult;
                             if bench.build_progress >= 1.5 {
-                                let carrying_wood =
-                                    col.carrying_item.map_or(false, |k| k.is_wood());
-                                let consumed =
-                                    if carrying_wood && col.carry_amount >= WOOD_BENCH_COST {
-                                        col.carry_amount -= WOOD_BENCH_COST;
-                                        if col.carry_amount <= 0 {
-                                            col.carrying_item = None;
-                                            col.carry_amount = 0;
-                                            col.rebuild_sprite_cache();
+                                let consumed = match bench.kind {
+                                    BenchKind::Carpenter => {
+                                        let carrying_wood =
+                                            col.carrying_item.map_or(false, |k| k.is_wood());
+                                        if carrying_wood && col.carry_amount >= WOOD_BENCH_COST {
+                                            col.carry_amount -= WOOD_BENCH_COST;
+                                            if col.carry_amount <= 0 {
+                                                col.carrying_item = None;
+                                                col.carry_amount = 0;
+                                                col.rebuild_sprite_cache();
+                                            }
+                                            true
+                                        } else if available_wood >= WOOD_BENCH_COST {
+                                            available_wood -= WOOD_BENCH_COST;
+                                            true
+                                        } else {
+                                            false
                                         }
-                                        true
-                                    } else if available_wood >= WOOD_BENCH_COST {
-                                        available_wood -= WOOD_BENCH_COST;
-                                        true
-                                    } else {
-                                        false
-                                    };
+                                    }
+                                    BenchKind::Mason => {
+                                        if col.carrying_item == Some(FloorItemKind::Stone)
+                                            && col.carry_amount >= MASON_BENCH_STONE_COST
+                                        {
+                                            col.carry_amount -= MASON_BENCH_STONE_COST;
+                                            if col.carry_amount <= 0 {
+                                                col.carrying_item = None;
+                                                col.carry_amount = 0;
+                                                col.rebuild_sprite_cache();
+                                            }
+                                            true
+                                        } else if available_stone >= MASON_BENCH_STONE_COST {
+                                            available_stone -= MASON_BENCH_STONE_COST;
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                };
                                 if consumed {
                                     bench.state = BenchState::Built;
                                     bench.build_progress = 1.0;
+                                    bench.max_durability = bench.max_durability.max(
+                                        if bench.kind == BenchKind::Mason { 320 } else { 240 },
+                                    );
+                                    bench.durability = bench.max_durability;
                                     bench.reserved_by = None;
                                     build_fx.push((bench.x, bench.y));
-                                    if col.add_profession_xp(ProfessionKind::Builder, 38) {
+                                    let xp_prof = if bench.kind == BenchKind::Mason
+                                        && col.has_profession(ProfessionKind::Mason)
+                                    {
+                                        ProfessionKind::Mason
+                                    } else {
+                                        ProfessionKind::Builder
+                                    };
+                                    if col.add_profession_xp(xp_prof, 38) {
                                         levelup_fx.push((col.x, col.y));
                                     }
                                     focus_xp_gain += 3.5;
@@ -1295,11 +1584,24 @@ impl World {
                     col.facing = vector_to_facing(dx_final, dy_final);
                     col.anim = ColonistAnim::Work;
 
-                    let prof_level = col
-                        .profession_level(ProfessionKind::Cook)
-                        .max(col.profession_level(ProfessionKind::Builder));
-                    let prof_mult = 1.0 + prof_level as f32 * 0.08;
-                    let mult = prof_mult * stat_craft * morale_mult * focus_craft_build_mult;
+                    let is_mason_bench = col
+                        .target_bench_id
+                        .and_then(|bid| benches_ref.iter().find(|b| b.id == bid))
+                        .map_or(false, |b| b.kind == BenchKind::Mason);
+                    let prof_level = if is_mason_bench {
+                        col.profession_level(ProfessionKind::Mason)
+                            .max(col.profession_level(ProfessionKind::Builder))
+                    } else {
+                        col.profession_level(ProfessionKind::Cook)
+                            .max(col.profession_level(ProfessionKind::Builder))
+                    };
+                    let prof_mult = 1.0 + prof_level as f32 * 0.09;
+                    let tool_mult = if is_mason_bench && col.equipped_tool == ToolKind::Chisel {
+                        1.45
+                    } else {
+                        1.0
+                    };
+                    let mult = prof_mult * tool_mult * stat_craft * morale_mult * focus_craft_build_mult;
                     col.anim_time += dt * 8.5 * mult;
                     col.energy = (col.energy - dt * 0.022 * stat_drain).max(0.0);
 
@@ -1310,18 +1612,40 @@ impl World {
                             col.work_progress = bench.craft_progress;
                             if bench.craft_progress >= recipe.work_time() {
                                 let cost = recipe.ingredient_cost();
-                                let consumed = if recipe.uses_raw_wood() {
-                                    if available_wood >= cost {
-                                        available_wood -= cost;
-                                        true
-                                    } else {
-                                        false
+                                let consumed = match recipe {
+                                    super::types::CraftRecipe::Planks => {
+                                        if available_wood >= cost {
+                                            available_wood -= cost;
+                                            true
+                                        } else {
+                                            false
+                                        }
                                     }
-                                } else if available_planks >= cost {
-                                    available_planks -= cost;
-                                    true
-                                } else {
-                                    false
+                                    super::types::CraftRecipe::StoneBricks => {
+                                        if available_stone >= cost {
+                                            available_stone -= cost;
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    super::types::CraftRecipe::Furnace
+                                    | super::types::CraftRecipe::Statue => {
+                                        if available_bricks >= cost {
+                                            available_bricks -= cost;
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    _ => {
+                                        if available_planks >= cost {
+                                            available_planks -= cost;
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
                                 };
                                 bench.craft_progress = 0.0;
                                 col.work_progress = 0.0;
@@ -1331,6 +1655,7 @@ impl World {
                                     if bench.queued_orders > 0 {
                                         bench.queued_orders -= 1;
                                     }
+                                    bench.durability = bench.durability.saturating_sub(1).max(1);
                                     let out_kind = recipe.output_item();
                                     let out_qty = recipe.output_qty();
                                     if col.carrying_item.is_none() {
@@ -1347,12 +1672,18 @@ impl World {
                                         ));
                                     }
                                     craft_fx.push((bench.x, bench.y));
-                                    let xp_target = if col.has_profession(ProfessionKind::Cook) {
+                                    let xp_target = if bench.kind == BenchKind::Mason {
+                                        if col.has_profession(ProfessionKind::Mason) {
+                                            ProfessionKind::Mason
+                                        } else {
+                                            ProfessionKind::Builder
+                                        }
+                                    } else if col.has_profession(ProfessionKind::Cook) {
                                         ProfessionKind::Cook
                                     } else {
                                         ProfessionKind::Builder
                                     };
-                                    if col.add_profession_xp(xp_target, 28) {
+                                    if col.add_profession_xp(xp_target, 30) {
                                         levelup_fx.push((col.x, col.y));
                                     }
                                     focus_xp_gain += 3.0;
@@ -1365,6 +1696,171 @@ impl World {
                         }
                     } else {
                         col.intent = ColonistIntent::Idle;
+                    }
+                }
+                ColonistIntent::BuildStructure => {
+                    col.vx = 0.0;
+                    col.vy = 0.0;
+                    col.facing = vector_to_facing(dx_final, dy_final);
+                    col.anim = ColonistAnim::Work;
+
+                    let prof_level = col
+                        .profession_level(ProfessionKind::Mason)
+                        .max(col.profession_level(ProfessionKind::Builder));
+                    let tool_mult = if col.equipped_tool == ToolKind::Chisel { 1.35 } else { 1.0 };
+                    let mult = (1.0 + prof_level as f32 * 0.10)
+                        * tool_mult
+                        * stat_phys
+                        * morale_mult
+                        * focus_craft_build_mult;
+                    col.anim_time += dt * 8.0 * mult;
+                    col.energy = (col.energy - dt * 0.025 * stat_drain).max(0.0);
+
+                    if let Some(sidx) = col.target_structure_tile {
+                        if let Some(sc) = structures_ref.get_mut(sidx) {
+                            sc.progress += dt * mult;
+                            if sc.progress >= 1.35 {
+                                let (new_state, consumed) = match sc.state {
+                                    StructureState::FurnaceBlueprint => {
+                                        let ok = if col.carrying_item == Some(FloorItemKind::FurnaceItem)
+                                            && col.carry_amount >= 1
+                                        {
+                                            col.carry_amount -= 1;
+                                            if col.carry_amount <= 0 {
+                                                col.carrying_item = None;
+                                                col.carry_amount = 0;
+                                                col.rebuild_sprite_cache();
+                                            }
+                                            true
+                                        } else if available_furnaces >= 1 {
+                                            available_furnaces -= 1;
+                                            true
+                                        } else {
+                                            false
+                                        };
+                                        (StructureState::Furnace, ok)
+                                    }
+                                    StructureState::StatueBlueprint => {
+                                        let ok = if col.carrying_item == Some(FloorItemKind::StatueItem)
+                                            && col.carry_amount >= 1
+                                        {
+                                            col.carry_amount -= 1;
+                                            if col.carry_amount <= 0 {
+                                                col.carrying_item = None;
+                                                col.carry_amount = 0;
+                                                col.rebuild_sprite_cache();
+                                            }
+                                            true
+                                        } else if available_statues >= 1 {
+                                            available_statues -= 1;
+                                            true
+                                        } else {
+                                            false
+                                        };
+                                        (StructureState::Statue, ok)
+                                    }
+                                    other => (other, false),
+                                };
+                                if consumed {
+                                    sc.state = new_state;
+                                    sc.progress = 1.0;
+                                    sc.max_durability = if new_state == StructureState::Statue {
+                                        500
+                                    } else {
+                                        400
+                                    };
+                                    sc.durability = sc.max_durability;
+                                    sc.reserved_by = None;
+                                    build_fx.push((col.target_x, col.target_y));
+                                    let xp_prof = if col.has_profession(ProfessionKind::Mason) {
+                                        ProfessionKind::Mason
+                                    } else {
+                                        ProfessionKind::Builder
+                                    };
+                                    if col.add_profession_xp(xp_prof, 35) {
+                                        levelup_fx.push((col.x, col.y));
+                                    }
+                                    focus_xp_gain += 3.5;
+                                    changed_storage = true;
+                                } else {
+                                    sc.progress = 0.0;
+                                    sc.reserved_by = None;
+                                }
+                                col.target_structure_tile = None;
+                                col.intent = ColonistIntent::Idle;
+                                col.anim = ColonistAnim::Idle;
+                            }
+                        }
+                    } else {
+                        col.intent = ColonistIntent::Idle;
+                    }
+                }
+                ColonistIntent::PlantTree => {
+                    col.vx = 0.0;
+                    col.vy = 0.0;
+                    col.facing = vector_to_facing(dx_final, dy_final);
+                    col.anim = ColonistAnim::Work;
+
+                    let prof_level = col
+                        .profession_level(ProfessionKind::Farmer)
+                        .max(col.profession_level(ProfessionKind::Lumberjack));
+                    let tool_mult = match col.equipped_tool {
+                        ToolKind::Shovel | ToolKind::Hoe => 1.35,
+                        _ => 1.0,
+                    };
+                    let mult = (1.0 + prof_level as f32 * 0.08)
+                        * tool_mult
+                        * stat_craft
+                        * morale_mult
+                        * focus_farm_mult;
+                    col.anim_time += dt * 8.0 * mult;
+                    col.work_progress += dt * mult;
+                    col.energy = (col.energy - dt * 0.02 * stat_drain).max(0.0);
+
+                    if col.work_progress >= 0.95 {
+                        col.work_progress = 0.0;
+                        if let Some(spidx) = col.target_sapling_tile.take() {
+                            if let Some(sp) = sapling_ref.get_mut(spidx) {
+                                sp.reserved_by = None;
+                                if sp.active && !sp.planted {
+                                    let consumed = if col.carrying_item == Some(FloorItemKind::TreeSapling)
+                                        && col.carry_amount >= 1
+                                    {
+                                        col.carry_amount -= 1;
+                                        if col.carry_amount <= 0 {
+                                            col.carrying_item = None;
+                                            col.carry_amount = 0;
+                                            col.rebuild_sprite_cache();
+                                        }
+                                        true
+                                    } else if avail_tree_saplings > 0 {
+                                        avail_tree_saplings -= 1;
+                                        consume_tree_saplings_count += 1;
+                                        true
+                                    } else {
+                                        false
+                                    };
+                                    if consumed {
+                                        sp.planted = true;
+                                        sp.stage = 0;
+                                        sp.growth = 0.02;
+                                        build_fx.push((col.target_x, col.target_y));
+                                        let xp_prof = if col.has_profession(ProfessionKind::Lumberjack) {
+                                            ProfessionKind::Lumberjack
+                                        } else {
+                                            ProfessionKind::Farmer
+                                        };
+                                        if col.add_profession_xp(xp_prof, 22) {
+                                            levelup_fx.push((col.x, col.y));
+                                        }
+                                        focus_xp_gain += 2.5;
+                                        changed_storage = true;
+                                    }
+                                }
+                            }
+                        }
+                        col.intent = ColonistIntent::Idle;
+                        col.anim = ColonistAnim::Idle;
                     }
                 }
                 ColonistIntent::TendFarm => {
@@ -1494,21 +1990,40 @@ impl World {
             }
         }
 
-        // Descontar del almacén materiales y semillas consumidos durante la simulación
+        // Descontar del almacén materiales, semillas y brotes consumidos durante la simulación
         let used_wood = (self.wood - available_wood).max(0);
         if used_wood > 0 {
             self.consume_stored_wood(used_wood);
+        }
+        let used_stone = (self.stone - available_stone).max(0);
+        if used_stone > 0 {
+            self.consume_stored_stone(used_stone);
         }
         let used_planks = (self.planks - available_planks).max(0);
         if used_planks > 0 {
             self.consume_stored_planks(used_planks);
         }
+        let used_bricks = (self.stone_bricks - available_bricks).max(0);
+        if used_bricks > 0 {
+            self.consume_stored_bricks(used_bricks);
+        }
         let used_doors = (self.crafted_doors - available_doors).max(0);
         if used_doors > 0 {
             self.consume_stored_doors(used_doors);
         }
+        let used_furnaces = (self.crafted_furnaces - available_furnaces).max(0);
+        if used_furnaces > 0 {
+            self.consume_stored_furnaces(used_furnaces);
+        }
+        let used_statues = (self.crafted_statues - available_statues).max(0);
+        if used_statues > 0 {
+            self.consume_stored_statues(used_statues);
+        }
         for crop in seed_consume_crops {
             self.consume_crop_seed(crop);
+        }
+        for _ in 0..consume_tree_saplings_count {
+            self.consume_tree_sapling();
         }
 
         // Liberar reservas de ítems abandonados

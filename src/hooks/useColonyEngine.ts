@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BiomeGuideCode,
   ColonyHudSnapshot,
   GameScreenState,
   MapSizeCode,
@@ -13,7 +14,7 @@ import {
   pickRandomColonyName,
   requestLandscapeFullscreen,
 } from '../engine/gameState';
-import { bootColonyEngine, parseHudSnapshot } from '../engine/wasmBridge';
+import { bootColonyEngine, parseHudSnapshot, renderWorldPreviewPng } from '../engine/wasmBridge';
 import { WebGpuPresenter, createWebGpuPresenter } from '../engine/webgpuRenderer';
 import type { ColonyEngine } from '../wasm-pkg/silt_raiz_engine.js';
 
@@ -54,18 +55,40 @@ export function useColonyEngine() {
     setHud(parseHudSnapshot(eng));
   }, []);
 
-  const setupColonyWorld = useCallback((colonyName: string, sizeCode: MapSizeCode) => {
-    const randomSeed = generateCryptoRandomSeed();
-    const eng = engineRef.current;
-    if (eng) {
-      eng.setup_colony(randomSeed, sizeCode, colonyName);
-      const snap = parseHudSnapshot(eng);
-      refugePosRef.current = { x: snap.refugeX, y: snap.refugeY };
-      eng.set_camera(snap.refugeX, snap.refugeY);
-      setHud(snap);
-      needsStaticRenderRef.current = true;
-    }
-  }, []);
+  const setupColonyWorld = useCallback(
+    (
+      colonyName: string,
+      sizeCode: MapSizeCode,
+      biomeGuide: BiomeGuideCode = 0,
+      seedOverride?: number
+    ) => {
+      const seedToUse =
+        typeof seedOverride === 'number' && Number.isFinite(seedOverride) && seedOverride > 0
+          ? seedOverride >>> 0
+          : generateCryptoRandomSeed();
+      const eng = engineRef.current;
+      if (eng) {
+        eng.setup_colony_guided(seedToUse, sizeCode, biomeGuide, colonyName);
+        const snap = parseHudSnapshot(eng);
+        refugePosRef.current = { x: snap.refugeX, y: snap.refugeY };
+        eng.set_camera(snap.refugeX, snap.refugeY);
+        setHud(snap);
+        needsStaticRenderRef.current = true;
+      }
+    },
+    []
+  );
+
+  const getWorldPreviewPng = useCallback(
+    (seed: number, sizeCode: MapSizeCode, biomeGuide: BiomeGuideCode): Uint8Array => {
+      const safeSeed = seed >>> 0;
+      if (engineRef.current) {
+        return engineRef.current.export_preview_png(safeSeed, sizeCode, biomeGuide);
+      }
+      return renderWorldPreviewPng(safeSeed, sizeCode, biomeGuide);
+    },
+    []
+  );
 
   const handlePortraitFullscreen = useCallback(async () => {
     const res = await requestLandscapeFullscreen();
@@ -217,6 +240,7 @@ export function useColonyEngine() {
     setHud,
     syncHudNow,
     setupColonyWorld,
+    getWorldPreviewPng,
     canvasRef,
     ctx2dRef,
     webgpuRef,

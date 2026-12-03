@@ -46,17 +46,50 @@ export const CROP_OPTIONS: CropOption[] = [
 
 export const WOOD_WALL_COST = 3;
 export const WOOD_BENCH_COST = 6;
+export const MASON_BENCH_STONE_COST = 5;
 export const PLANK_FLOOR_COST = 2;
 export const WOOD_DOOR_PLANK_COST = 3;
+export const FURNACE_BRICK_COST = 4;
+export const FURNACE_COAL_COST = 0;
+export const STATUE_BRICK_COST = 5;
 
-export type CraftRecipeCode = 0 | 1 | 2 | 3 | 4;
+export const MIN_CAMERA_ZOOM = 0.65;
+export const MAX_CAMERA_ZOOM = 2.2;
+
+export type BiomeGuideCode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export interface BiomeGuideOption {
+  code: BiomeGuideCode;
+  id: 'auto' | 'llanuras' | 'cordillera' | 'archipielago' | 'peninsula' | 'cuenca' | 'meseta';
+  label: string;
+  description: string;
+}
+
+export const BIOME_GUIDE_OPTIONS: BiomeGuideOption[] = [
+  { code: 0, id: 'auto', label: 'Aleatorio', description: 'La semilla decide el terreno' },
+  { code: 1, id: 'llanuras', label: 'Llanuras', description: 'Continente templado con lagos' },
+  { code: 2, id: 'cordillera', label: 'Cordillera', description: 'Relieve alto rico en piedra y carbón' },
+  { code: 3, id: 'archipielago', label: 'Archipiélago', description: 'Islas, costas y canales marinos' },
+  { code: 4, id: 'peninsula', label: 'Península', description: 'Costa abierta y bahías interiores' },
+  { code: 5, id: 'cuenca', label: 'Humedal', description: 'Cuenca verde con varios lagos' },
+  { code: 6, id: 'meseta', label: 'Meseta Árida', description: 'Suelos secos y oasis puntuales' },
+];
+
+export type BenchKindCode = 0 | 1;
+
+export type CraftRecipeCode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export type RecipeIngredientKind = 'wood' | 'plank' | 'stone' | 'brick';
 
 export interface CraftRecipeOption {
   code: CraftRecipeCode;
+  benchKind: BenchKindCode;
   label: string;
   shortLabel: string;
   usesRawWood: boolean;
+  ingredientKind: RecipeIngredientKind;
   costQty: number;
+  coalCost: number;
   costLabel: string;
   outputLabel: string;
   effectTip: string;
@@ -65,55 +98,114 @@ export interface CraftRecipeOption {
 export const CARPENTER_RECIPES: CraftRecipeOption[] = [
   {
     code: 0,
+    benchKind: 0,
     label: 'Tablones de madera',
     shortLabel: 'Tablones',
     usesRawWood: true,
+    ingredientKind: 'wood',
     costQty: 2,
+    coalCost: 0,
     costLabel: '2 Madera',
     outputLabel: '4 Tablones',
     effectTip: 'Material base para suelos, puertas y utensilios',
   },
   {
     code: 1,
+    benchKind: 0,
     label: 'Vasos de madera',
     shortLabel: 'Vasos',
     usesRawWood: false,
+    ingredientKind: 'plank',
     costQty: 1,
+    coalCost: 0,
     costLabel: '1 Tablón',
     outputLabel: '2 Vasos',
     effectTip: 'Mejora el descanso y recuperación al dormir (+energía)',
   },
   {
     code: 2,
+    benchKind: 0,
     label: 'Cubo de riego',
     shortLabel: 'Cubos',
     usesRawWood: false,
+    ingredientKind: 'plank',
     costQty: 2,
+    coalCost: 0,
     costLabel: '2 Tablones',
     outputLabel: '1 Cubo',
     effectTip: 'Acelera el crecimiento de cultivos hasta +40%',
   },
   {
     code: 3,
+    benchKind: 0,
     label: 'Puerta de madera',
     shortLabel: 'Puertas',
     usesRawWood: false,
+    ingredientKind: 'plank',
     costQty: 3,
+    coalCost: 0,
     costLabel: '3 Tablones',
     outputLabel: '1 Puerta',
     effectTip: 'Se instala al instante en planos de puerta',
   },
   {
     code: 4,
+    benchKind: 0,
     label: 'Barril artesanal',
     shortLabel: 'Barriles',
     usesRawWood: false,
+    ingredientKind: 'plank',
     costQty: 3,
+    coalCost: 0,
     costLabel: '3 Tablones',
     outputLabel: '1 Barril',
     effectTip: 'Conserva bebidas y refuerza el confort al dormir',
   },
 ];
+
+export const MASON_RECIPES: CraftRecipeOption[] = [
+  {
+    code: 5,
+    benchKind: 1,
+    label: 'Ladrillos de piedra',
+    shortLabel: 'Ladrillos',
+    usesRawWood: false,
+    ingredientKind: 'stone',
+    costQty: 2,
+    coalCost: 0,
+    costLabel: '2 Piedra',
+    outputLabel: '4 Ladrillos',
+    effectTip: 'Bloques tallados para hornos y estatuas',
+  },
+  {
+    code: 6,
+    benchKind: 1,
+    label: 'Horno de piedra',
+    shortLabel: 'Horno',
+    usesRawWood: false,
+    ingredientKind: 'brick',
+    costQty: 4,
+    coalCost: 0,
+    costLabel: '4 Ladrillos',
+    outputLabel: '1 Horno',
+    effectTip: 'Calienta la colonia y mejora el descanso (+18%)',
+  },
+  {
+    code: 7,
+    benchKind: 1,
+    label: 'Estatua tallada',
+    shortLabel: 'Estatua',
+    usesRawWood: false,
+    ingredientKind: 'brick',
+    costQty: 5,
+    coalCost: 0,
+    costLabel: '5 Ladrillos',
+    outputLabel: '1 Estatua',
+    effectTip: 'Aura monumental (+12% moral y velocidad cercana)',
+  },
+];
+
+export const ALL_CRAFT_RECIPES: CraftRecipeOption[] = [...CARPENTER_RECIPES, ...MASON_RECIPES];
 
 export type ZoneBrushMode =
   | 'inspect'
@@ -126,7 +218,56 @@ export type ZoneBrushMode =
   | 'build_door'
   | 'build_floor'
   | 'build_bench'
+  | 'build_mason_bench'
+  | 'build_furnace'
+  | 'build_statue'
+  | 'plant_tree'
   | 'add_farm';
+
+export type BrushCategoryId = 'construir' | 'zonas' | 'ordenes';
+
+export interface BrushCategoryDef {
+  id: BrushCategoryId;
+  label: string;
+  brushes: ZoneBrushMode[];
+}
+
+export const BRUSH_CATEGORIES: BrushCategoryDef[] = [
+  {
+    id: 'construir',
+    label: 'Construir',
+    brushes: [
+      'build_wall',
+      'build_door',
+      'build_floor',
+      'build_bench',
+      'build_mason_bench',
+      'build_furnace',
+      'build_statue',
+    ],
+  },
+  {
+    id: 'zonas',
+    label: 'Zonas y Flora',
+    brushes: ['add_zone', 'add_farm', 'plant_tree', 'remove_zone'],
+  },
+  {
+    id: 'ordenes',
+    label: 'Órdenes',
+    brushes: ['designate_chop', 'designate_mine', 'designate_cut'],
+  },
+];
+
+export type DragShapeKind = 'none' | 'line' | 'rect' | 'single';
+
+export interface DragSelectionSummary {
+  tileCount: number;
+  width: number;
+  height: number;
+  shape: DragShapeKind;
+  label: string;
+  costSummary: string | null;
+}
 
 export const MAX_COLONIST_PROFESSIONS = 5;
 
@@ -143,6 +284,7 @@ export const ALL_PROFESSIONS: ProfessionDefinition[] = [
   { code: 4, label: 'Transportador' },
   { code: 5, label: 'Constructor' },
   { code: 6, label: 'Cocinero' },
+  { code: 7, label: 'Masón' },
 ];
 
 export interface ColonistProfessionHud {
@@ -255,16 +397,31 @@ export interface SelectedFarmHud {
 
 export interface SelectedBenchHud {
   id: number;
+  kind: BenchKindCode;
   built: boolean;
   recipeCode: CraftRecipeCode;
   recipeName: string;
   autoCraft: boolean;
   queuedOrders: number;
   progressPct: number;
+  durability: number;
+  maxDurability: number;
+}
+
+export interface SelectedObjectManualHud {
+  name: string;
+  category: string;
+  durability: number;
+  maxDurability: number;
+  usage: string;
+  recipeHint: string;
+  amount: number;
+  inStorage: boolean;
 }
 
 export interface ColonyHudSnapshot {
   seed: number;
+  biomeGuide: BiomeGuideCode;
   colonyName: string;
   biomeName: string;
   cameraBiome: string;
@@ -272,6 +429,7 @@ export interface ColonyHudSnapshot {
   mapSizeLabel: string;
   gridW: number;
   gridH: number;
+  waterTiles: number;
   wood: number;
   woodOak: number;
   woodPine: number;
@@ -279,16 +437,21 @@ export interface ColonyHudSnapshot {
   woodPalm: number;
   sticks: number;
   stone: number;
+  coal: number;
   food: number;
   potatoes: number;
   carrots: number;
   potatoSeeds: number;
   carrotSeeds: number;
+  treeSaplings: number;
   planks: number;
+  stoneBricks: number;
   cups: number;
   buckets: number;
   craftedDoors: number;
   barrels: number;
+  craftedFurnaces: number;
+  craftedStatues: number;
   looseItems: number;
   storedItems: number;
   storageCells: number;
@@ -303,8 +466,16 @@ export interface ColonyHudSnapshot {
   builtFloors: number;
   benchBlueprints: number;
   builtBenches: number;
+  masonBenchBlueprints: number;
+  builtMasonBenches: number;
+  furnaceBlueprints: number;
+  builtFurnaces: number;
+  statueBlueprints: number;
+  builtStatues: number;
   farmCells: number;
   farmTasks: number;
+  saplingTasks: number;
+  plantedSaplings: number;
   cycle: number;
   timeOfDay: number;
   colonists: number;
@@ -318,6 +489,7 @@ export interface ColonyHudSnapshot {
   selected: SelectedColonistHud | null;
   selectedFarm: SelectedFarmHud | null;
   selectedBench: SelectedBenchHud | null;
+  selectedObject: SelectedObjectManualHud | null;
   luaLogs: string[];
   luaError: string | null;
 }
@@ -326,13 +498,15 @@ export interface ColonyHudSnapshot {
 export function createInitialHudSnapshot(): ColonyHudSnapshot {
   return {
     seed: 0,
+    biomeGuide: 0,
     colonyName: 'Valleverde',
-    biomeName: 'Continente Variado',
+    biomeName: 'Continente Templado',
     cameraBiome: 'Bosque de Roble',
     mapSizeCode: 1,
     mapSizeLabel: 'Mediano (44×44)',
     gridW: 44,
     gridH: 44,
+    waterTiles: 0,
     wood: 0,
     woodOak: 0,
     woodPine: 0,
@@ -340,16 +514,21 @@ export function createInitialHudSnapshot(): ColonyHudSnapshot {
     woodPalm: 0,
     sticks: 0,
     stone: 0,
+    coal: 0,
     food: 0,
     potatoes: 0,
     carrots: 0,
     potatoSeeds: 6,
     carrotSeeds: 6,
+    treeSaplings: 4,
     planks: 0,
+    stoneBricks: 0,
     cups: 0,
     buckets: 0,
     craftedDoors: 0,
     barrels: 0,
+    craftedFurnaces: 0,
+    craftedStatues: 0,
     looseItems: 0,
     storedItems: 0,
     storageCells: 0,
@@ -364,8 +543,16 @@ export function createInitialHudSnapshot(): ColonyHudSnapshot {
     builtFloors: 0,
     benchBlueprints: 0,
     builtBenches: 0,
+    masonBenchBlueprints: 0,
+    builtMasonBenches: 0,
+    furnaceBlueprints: 0,
+    builtFurnaces: 0,
+    statueBlueprints: 0,
+    builtStatues: 0,
     farmCells: 0,
     farmTasks: 0,
+    saplingTasks: 0,
+    plantedSaplings: 0,
     cycle: 1,
     timeOfDay: 0.22,
     colonists: 6,
@@ -394,6 +581,7 @@ export function createInitialHudSnapshot(): ColonyHudSnapshot {
     selected: null,
     selectedFarm: null,
     selectedBench: null,
+    selectedObject: null,
     luaLogs: [],
     luaError: null,
   };
@@ -413,15 +601,245 @@ export function formatSeedSummary(potatoSeeds: number, carrotSeeds: number): str
   return `${Math.max(0, Math.round(potatoSeeds))}P · ${Math.max(0, Math.round(carrotSeeds))}Z`;
 }
 
-/** Verifica si el almacén tiene materiales suficientes para fabricar la receta seleccionada. */
+/** Verifica si el almacén tiene materiales suficientes para fabricar la receta seleccionada (carpintero o cantero). */
 export function canCraftRecipe(
   recipeCode: CraftRecipeCode,
   storedWood: number,
-  storedPlanks: number
+  storedPlanks: number,
+  storedStone = 0,
+  storedBricks = 0,
+  storedCoal = 0
 ): boolean {
-  const recipe = CARPENTER_RECIPES.find((r) => r.code === recipeCode);
+  const recipe = ALL_CRAFT_RECIPES.find((r) => r.code === recipeCode);
   if (!recipe) return false;
-  return recipe.usesRawWood ? storedWood >= recipe.costQty : storedPlanks >= recipe.costQty;
+  switch (recipe.ingredientKind) {
+    case 'wood':
+      return storedWood >= recipe.costQty;
+    case 'plank':
+      return storedPlanks >= recipe.costQty;
+    case 'stone':
+      return storedStone >= recipe.costQty;
+    case 'brick':
+      return storedBricks >= recipe.costQty && storedCoal >= recipe.coalCost;
+  }
+}
+
+/** Calcula el zoom objetivo de cámara a partir de un gesto táctil de pellizco entre dos dedos. */
+export function computePinchZoom(
+  initialZoom: number,
+  initialDistance: number,
+  currentDistance: number,
+  minZoom = MIN_CAMERA_ZOOM,
+  maxZoom = MAX_CAMERA_ZOOM
+): number {
+  const safeInitZoom = Math.min(maxZoom, Math.max(minZoom, Number.isFinite(initialZoom) ? initialZoom : 1));
+  if (
+    !Number.isFinite(initialDistance) ||
+    !Number.isFinite(currentDistance) ||
+    initialDistance <= 1 ||
+    currentDistance <= 0
+  ) {
+    return safeInitZoom;
+  }
+  const scaled = safeInitZoom * (currentDistance / initialDistance);
+  return Math.min(maxZoom, Math.max(minZoom, Number(scaled.toFixed(3))));
+}
+
+/** Devuelve la pestaña de categoría correspondiente a un pincel del HUD. */
+export function getCategoryForBrush(brush: ZoneBrushMode): BrushCategoryId {
+  for (const cat of BRUSH_CATEGORIES) {
+    if (cat.brushes.includes(brush)) return cat.id;
+  }
+  return 'construir';
+}
+
+/** Convierte un pincel del HUD al código numérico compartido con el motor Rust WASM. */
+export function getBrushToolCode(brush: ZoneBrushMode): number {
+  switch (brush) {
+    case 'add_zone':
+      return 1;
+    case 'remove_zone':
+      return 2;
+    case 'designate_chop':
+      return 3;
+    case 'designate_mine':
+      return 4;
+    case 'designate_cut':
+      return 5;
+    case 'build_wall':
+      return 6;
+    case 'build_door':
+      return 7;
+    case 'build_floor':
+      return 8;
+    case 'build_bench':
+      return 9;
+    case 'build_mason_bench':
+      return 10;
+    case 'build_furnace':
+      return 11;
+    case 'build_statue':
+      return 12;
+    case 'plant_tree':
+      return 13;
+    case 'add_farm':
+      return 14;
+    default:
+      return 0;
+  }
+}
+
+/** Indica la geometría de arrastre estilo RimWorld para cada pincel (línea ortogonal, caja rectangular o loseta única). */
+export function getBrushDragShape(brush: ZoneBrushMode): DragShapeKind {
+  switch (brush) {
+    case 'inspect':
+      return 'none';
+    case 'build_wall':
+    case 'build_door':
+      return 'line';
+    case 'build_bench':
+    case 'build_mason_bench':
+    case 'build_furnace':
+    case 'build_statue':
+      return 'single';
+    default:
+      return 'rect';
+  }
+}
+
+/** Calcula losetas en línea ortogonal (horizontal o vertical dominante) idéntica a `World::orthogonal_line_tiles`. */
+export function computeOrthogonalLineTiles(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  gridW = 128,
+  gridH = 128
+): Array<[number, number]> {
+  const maxX = Math.max(0, gridW - 1);
+  const maxY = Math.max(0, gridH - 1);
+  const sx = Math.min(maxX, Math.max(0, Math.trunc(x0)));
+  const sy = Math.min(maxY, Math.max(0, Math.trunc(y0)));
+  const ex = Math.min(maxX, Math.max(0, Math.trunc(x1)));
+  const ey = Math.min(maxY, Math.max(0, Math.trunc(y1)));
+  const dx = Math.abs(sx - ex);
+  const dy = Math.abs(sy - ey);
+  const out: Array<[number, number]> = [];
+  if (dx >= dy) {
+    const a = Math.min(sx, ex);
+    const b = Math.max(sx, ex);
+    for (let x = a; x <= b; x += 1) {
+      out.push([x, sy]);
+    }
+  } else {
+    const a = Math.min(sy, ey);
+    const b = Math.max(sy, ey);
+    for (let y = a; y <= b; y += 1) {
+      out.push([sx, y]);
+    }
+  }
+  return out;
+}
+
+/** Calcula losetas de una caja rectangular estilo RimWorld entre inicio y fin del arrastre. */
+export function computeRectTiles(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  gridW = 128,
+  gridH = 128
+): Array<[number, number]> {
+  const maxX = Math.max(0, gridW - 1);
+  const maxY = Math.max(0, gridH - 1);
+  const sx = Math.min(maxX, Math.max(0, Math.trunc(x0)));
+  const sy = Math.min(maxY, Math.max(0, Math.trunc(y0)));
+  const ex = Math.min(maxX, Math.max(0, Math.trunc(x1)));
+  const ey = Math.min(maxY, Math.max(0, Math.trunc(y1)));
+  const minX = Math.min(sx, ex);
+  const maxTX = Math.max(sx, ex);
+  const minY = Math.min(sy, ey);
+  const maxTY = Math.max(sy, ey);
+  const out: Array<[number, number]> = [];
+  for (let y = minY; y <= maxTY; y += 1) {
+    for (let x = minX; x <= maxTX; x += 1) {
+      out.push([x, y]);
+    }
+  }
+  return out;
+}
+
+/** Resume la selección viva del arrastre RimWorld (cantidad de losetas, dimensiones y costo estimado). */
+export function getDragSelectionSummary(
+  brush: ZoneBrushMode,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  gridW = 128,
+  gridH = 128
+): DragSelectionSummary {
+  const shape = getBrushDragShape(brush);
+  let width = 1;
+  let height = 1;
+  let tileCount = 0;
+
+  if (shape === 'line') {
+    const tiles = computeOrthogonalLineTiles(x0, y0, x1, y1, gridW, gridH);
+    tileCount = tiles.length;
+    if (tiles.length > 0) {
+      const xs = tiles.map((t) => t[0]);
+      const ys = tiles.map((t) => t[1]);
+      width = Math.max(...xs) - Math.min(...xs) + 1;
+      height = Math.max(...ys) - Math.min(...ys) + 1;
+    }
+  } else if (shape === 'rect') {
+    const minX = Math.min(Math.max(0, Math.trunc(x0)), Math.max(0, gridW - 1));
+    const maxX = Math.min(Math.max(0, Math.trunc(x1)), Math.max(0, gridW - 1));
+    const minY = Math.min(Math.max(0, Math.trunc(y0)), Math.max(0, gridH - 1));
+    const maxY = Math.min(Math.max(0, Math.trunc(y1)), Math.max(0, gridH - 1));
+    width = Math.abs(maxX - minX) + 1;
+    height = Math.abs(maxY - minY) + 1;
+    tileCount = width * height;
+  } else if (shape === 'single') {
+    tileCount = 1;
+  }
+
+  const labels: Record<ZoneBrushMode, string> = {
+    inspect: 'Inspeccionar',
+    add_zone: '+ Almacén',
+    remove_zone: 'Borrar zona',
+    designate_chop: 'Talar árboles',
+    designate_mine: 'Minar vetas',
+    designate_cut: 'Cortar arbustos',
+    build_wall: 'Pared',
+    build_door: 'Puerta',
+    build_floor: 'Suelo',
+    build_bench: 'Mesa Carpintero',
+    build_mason_bench: 'Mesa Cantero',
+    build_furnace: 'Horno de piedra',
+    build_statue: 'Estatua tallada',
+    plant_tree: 'Zona de brotes',
+    add_farm: 'Cultivo',
+  };
+
+  let costSummary: string | null = null;
+  if (brush === 'build_wall') costSummary = `${tileCount * WOOD_WALL_COST} Madera`;
+  else if (brush === 'build_door') costSummary = `${tileCount} Pt / ${tileCount * WOOD_DOOR_PLANK_COST} Tabl.`;
+  else if (brush === 'build_floor') costSummary = `${tileCount * PLANK_FLOOR_COST} Tablones`;
+  else if (brush === 'build_bench') costSummary = `${WOOD_BENCH_COST} Madera`;
+  else if (brush === 'build_mason_bench') costSummary = `${MASON_BENCH_STONE_COST} Piedra`;
+  else if (brush === 'build_furnace') costSummary = '1 Horno portátil';
+  else if (brush === 'build_statue') costSummary = '1 Estatua portátil';
+
+  return {
+    tileCount,
+    width,
+    height,
+    shape,
+    label: labels[brush],
+    costSummary,
+  };
 }
 
 /** Resume en español los bonos reales derivados de las estadísticas de un colono. */

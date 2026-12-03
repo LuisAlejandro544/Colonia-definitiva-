@@ -1,7 +1,7 @@
 -- default_colony.lua — IA Dinámica Balanceada en Lua 5.5.1 (Sin control manual de colonos)
 -- Reparte dinámicamente a los colonos entre tareas activas (talar, minar, cortar arbustos,
--- construir mesas/paredes/puertas/suelos, fabricar en carpintería, cultivar y acarrear)
--- según sus profesiones, estadísticas (fuerza, velocidad, destreza) y déficit real de mano de obra.
+-- construir mesas/paredes/puertas/suelos/hornos/estatuas, fabricar en carpintería y cantería,
+-- cultivar, plantar brotes de árboles y acarrear) según profesiones, estadísticas y déficit real.
 
 function on_world_init(seed)
   local stats = colony.get_stats()
@@ -48,29 +48,33 @@ function on_tick(dt, tick)
 
   -- Carga laboral viva por categoría para evitar que casi todos vayan a la misma tarea
   local active = {
-    build_bench = stats.workers_bench or 0,
-    craft       = stats.workers_craft or 0,
-    build_door  = 0,
-    build_floor = stats.workers_floor or 0,
-    build_wall  = stats.workers_build or 0,
-    chop        = stats.workers_chop or 0,
-    mine        = stats.workers_mine or 0,
-    cut         = stats.workers_cut or 0,
-    farm        = stats.workers_farm or 0,
-    haul        = stats.workers_haul or 0,
+    build_bench  = stats.workers_bench or 0,
+    craft        = stats.workers_craft or 0,
+    build_struct = stats.workers_structure or 0,
+    build_door   = 0,
+    build_floor  = stats.workers_floor or 0,
+    build_wall   = stats.workers_build or 0,
+    chop         = stats.workers_chop or 0,
+    mine         = stats.workers_mine or 0,
+    farm         = stats.workers_farm or 0,
+    plant        = stats.workers_plant or 0,
+    cut          = stats.workers_cut or 0,
+    haul         = stats.workers_haul or 0,
   }
 
   local demand = {
-    build_bench = (stats.free_bench_blueprints > 0 and stats.wood >= stats.wood_bench_cost) and stats.free_bench_blueprints or 0,
-    craft       = stats.free_craft_benches or 0,
-    build_door  = (stats.free_door_blueprints > 0 and (stats.crafted_doors >= 1 or stats.planks >= stats.door_plank_cost)) and stats.free_door_blueprints or 0,
-    build_floor = (stats.free_floor_blueprints > 0 and stats.planks >= stats.plank_floor_cost) and stats.free_floor_blueprints or 0,
-    build_wall  = (stats.free_wall_blueprints > 0 and stats.wood >= stats.wood_wall_cost) and stats.free_wall_blueprints or 0,
-    chop        = stats.designated_trees or 0,
-    mine        = stats.designated_ores or 0,
-    cut         = stats.designated_shrubs or 0,
-    farm        = stats.free_farm_tasks or 0,
-    haul        = (stats.storage_cells > 0 and (stats.free_loose_items or 0) > 0) and stats.free_loose_items or 0,
+    build_bench  = stats.free_bench_blueprints or 0,
+    craft        = stats.free_craft_benches or 0,
+    build_struct = stats.free_structure_blueprints or 0,
+    build_door   = (stats.free_door_blueprints > 0 and (stats.crafted_doors >= 1 or stats.planks >= stats.door_plank_cost)) and stats.free_door_blueprints or 0,
+    build_floor  = (stats.free_floor_blueprints > 0 and stats.planks >= stats.plank_floor_cost) and stats.free_floor_blueprints or 0,
+    build_wall   = (stats.free_wall_blueprints > 0 and stats.wood >= stats.wood_wall_cost) and stats.free_wall_blueprints or 0,
+    chop         = stats.designated_trees or 0,
+    mine         = stats.designated_ores or 0,
+    farm         = stats.free_farm_tasks or 0,
+    plant        = stats.free_sapling_tasks or 0,
+    cut          = stats.designated_shrubs or 0,
+    haul         = (stats.storage_cells > 0 and (stats.free_loose_items or 0) > 0) and stats.free_loose_items or 0,
   }
 
   local pending_orders = stats.free_order_targets or 0
@@ -111,6 +115,27 @@ function on_tick(dt, tick)
         local okfl, flid, flx, fly = colony.find_nearest(c.x, c.y, "floor_blueprint")
         if okfl then
           colony.command(c.id, "build_floor", flid, flx, fly)
+          assigned = true
+        end
+      end
+      if not assigned and c.carrying_furnace and stats.free_structure_blueprints > 0 then
+        local oks, sid, sx, sy = colony.find_nearest(c.x, c.y, "furnace_blueprint")
+        if oks then
+          colony.command(c.id, "build_structure", sid, sx, sy)
+          assigned = true
+        end
+      end
+      if not assigned and c.carrying_statue and stats.free_structure_blueprints > 0 then
+        local oks, sid, sx, sy = colony.find_nearest(c.x, c.y, "statue_blueprint")
+        if oks then
+          colony.command(c.id, "build_structure", sid, sx, sy)
+          assigned = true
+        end
+      end
+      if not assigned and c.carrying_sapling and stats.free_sapling_tasks > 0 then
+        local okp, pid, px, py = colony.find_nearest(c.x, c.y, "sapling_task")
+        if okp then
+          colony.command(c.id, "plant_tree", pid, px, py)
           assigned = true
         end
       end
@@ -161,16 +186,18 @@ function on_tick(dt, tick)
         local spd_b = (c.speed or 5) * 2
         local dex_b = (c.dexterity or 5) * 2
 
-        add_cand("build_bench", 36 + (c.has_builder and 22 or 0) + str_b)
-        add_cand("craft",       35 + ((c.has_cook or c.has_builder) and 22 or 0) + dex_b)
-        add_cand("build_door",  34 + (c.has_builder and 20 or 0) + str_b)
-        add_cand("build_floor", 30 + (c.has_builder and 20 or 0) + str_b)
-        add_cand("build_wall",  33 + (c.has_builder and 20 or 0) + str_b)
-        add_cand("chop",        31 + (c.has_lumberjack and 22 or 0) + (c.tool == "axe" and 14 or 0) + str_b)
-        add_cand("mine",        31 + (c.has_miner and 22 or 0) + (c.tool == "pickaxe" and 14 or 0) + str_b)
-        add_cand("farm",        30 + (c.has_farmer and 22 or 0) + (c.tool == "hoe" and 12 or 0) + dex_b)
-        add_cand("cut",         27 + (c.has_lumberjack and 16 or 0) + ((c.tool == "axe" or c.tool == "sword") and 8 or 0) + dex_b)
-        add_cand("haul",        26 + (c.has_hauler and 22 or 0) + spd_b)
+        add_cand("build_bench",  36 + ((c.has_builder or c.has_mason) and 22 or 0) + str_b)
+        add_cand("craft",        35 + ((c.has_cook or c.has_builder or c.has_mason) and 22 or 0) + (c.tool == "chisel" and 12 or 0) + dex_b)
+        add_cand("build_struct", 35 + ((c.has_mason or c.has_builder) and 22 or 0) + str_b)
+        add_cand("build_door",   34 + (c.has_builder and 20 or 0) + str_b)
+        add_cand("build_floor",  30 + (c.has_builder and 20 or 0) + str_b)
+        add_cand("build_wall",   33 + (c.has_builder and 20 or 0) + str_b)
+        add_cand("chop",         31 + (c.has_lumberjack and 22 or 0) + (c.tool == "axe" and 14 or 0) + str_b)
+        add_cand("mine",         31 + ((c.has_miner or c.has_mason) and 20 or 0) + (c.tool == "pickaxe" and 14 or 0) + str_b)
+        add_cand("farm",         30 + (c.has_farmer and 22 or 0) + (c.tool == "hoe" and 12 or 0) + dex_b)
+        add_cand("plant",        29 + ((c.has_lumberjack or c.has_farmer) and 20 or 0) + ((c.tool == "shovel" or c.tool == "hoe") and 10 or 0) + dex_b)
+        add_cand("cut",          27 + (c.has_lumberjack and 16 or 0) + ((c.tool == "axe" or c.tool == "sword") and 8 or 0) + dex_b)
+        add_cand("haul",         26 + (c.has_hauler and 22 or 0) + spd_b)
 
         table.sort(candidates, function(a, b) return a.score > b.score end)
 
@@ -184,10 +211,26 @@ function on_tick(dt, tick)
               assigned = true
             end
           elseif t == "craft" then
-            local okc, bid, bx, by = colony.find_nearest(c.x, c.y, "craft_bench")
-            if okc then
-              colony.command(c.id, "craft_carpenter", bid, bx, by)
-              active.craft = active.craft + 1
+            -- Masón o colono con Cincel prioriza la Mesa de Cantero; de lo contrario cualquier taller con insumos
+            if (stats.free_mason_craft_benches or 0) > 0 and (c.has_mason or c.tool == "chisel" or (stats.free_carpenter_craft_benches or 0) == 0) then
+              if assign_with_tool(c, { "chisel", "none" }, "mason_craft_bench", "craft_carpenter", false) then
+                active.craft = active.craft + 1
+                assigned = true
+              end
+            end
+            if not assigned then
+              local okc, bid, bx, by = colony.find_nearest(c.x, c.y, "craft_bench")
+              if okc then
+                colony.command(c.id, "craft_carpenter", bid, bx, by)
+                active.craft = active.craft + 1
+                assigned = true
+              end
+            end
+          elseif t == "build_struct" then
+            local oks, sid, sx, sy = colony.find_nearest(c.x, c.y, "structure_blueprint")
+            if oks then
+              colony.command(c.id, "build_structure", sid, sx, sy)
+              active.build_struct = active.build_struct + 1
               assigned = true
             end
           elseif t == "build_door" then
@@ -218,13 +261,18 @@ function on_tick(dt, tick)
               assigned = true
             end
           elseif t == "mine" then
-            if assign_with_tool(c, { "pickaxe" }, "designated_ore", "gather_stone", false) then
+            if assign_with_tool(c, { "pickaxe", "chisel" }, "designated_ore", "gather_stone", false) then
               active.mine = active.mine + 1
               assigned = true
             end
           elseif t == "farm" then
             if assign_with_tool(c, { "hoe", "shovel" }, "farm_task", "tend_farm", false) then
               active.farm = active.farm + 1
+              assigned = true
+            end
+          elseif t == "plant" then
+            if assign_with_tool(c, { "shovel", "hoe" }, "sapling_task", "plant_tree", false) then
+              active.plant = active.plant + 1
               assigned = true
             end
           elseif t == "cut" then

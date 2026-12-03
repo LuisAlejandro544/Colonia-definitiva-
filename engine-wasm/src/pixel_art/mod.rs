@@ -9,17 +9,19 @@ pub mod walls;
 
 pub use colonist::{generate_colonist_frame, ColonistAnim, ColonistAppearance};
 pub use items::{
-    generate_crop_item_48, generate_crop_stage_64, generate_ore_vein_48, generate_plank_48,
-    generate_resource_48, generate_seed_item_48, generate_sticks_48, generate_tilled_soil_64,
-    generate_tool_48, generate_wood_48, generate_wooden_barrel_48, generate_wooden_bucket_48,
-    generate_wooden_cup_48, generate_wooden_door_item_48, ToolKind,
+    generate_coal_48, generate_crop_item_48, generate_crop_stage_64, generate_furnace_item_48,
+    generate_ore_vein_48, generate_plank_48, generate_resource_48, generate_seed_item_48,
+    generate_statue_item_48, generate_sticks_48, generate_stone_brick_48, generate_tilled_soil_64,
+    generate_tool_48, generate_tree_sapling_48, generate_wood_48, generate_wooden_barrel_48,
+    generate_wooden_bucket_48, generate_wooden_cup_48, generate_wooden_door_item_48, ToolKind,
 };
 pub use terrain::{
     generate_earth_tile_64, generate_refuge_64, generate_sea_tile_64, generate_shrub_48,
-    generate_stone_tile_64, generate_tree_64,
+    generate_stone_tile_64, generate_tree_64, generate_tree_stage_64,
 };
 pub use walls::{
-    generate_carpenter_bench_64, generate_door_blueprint_64, generate_wall_blueprint_64,
+    generate_carpenter_bench_64, generate_door_blueprint_64, generate_furnace_64,
+    generate_mason_bench_64, generate_statue_64, generate_wall_blueprint_64,
     generate_wood_door_64, generate_wood_floor_64, generate_wood_floor_blueprint_64,
     generate_wood_wall_64,
 };
@@ -155,16 +157,20 @@ pub struct PixelAtlas {
     pub earth: Vec<Sprite>,           // 5 x 64x64 (incluye arena costera)
     pub stone: Vec<Sprite>,           // 4 x 64x64
     pub sea: Vec<Sprite>,             // 4 x 64x64
-    pub trees: Vec<Sprite>,           // 4 x 64x64 (Roble, Pino, Sauce, Palma)
+    pub trees: Vec<Sprite>,           // 4 x 64x64 (Roble, Pino, Sauce, Palma — Grande)
+    pub trees_small: Vec<Sprite>,     // 4 x 64x64 (Etapa Pequeño por especie)
+    pub trees_medium: Vec<Sprite>,    // 4 x 64x64 (Etapa Mediano por especie)
     pub refuge: Vec<Sprite>,          // 2 x 64x64 (frames)
     pub shrubs: Vec<Sprite>,          // 3 x 48x48 (especies)
     pub resources: Vec<Sprite>,       // 3 x 48x48 (Madera base, Piedra, Frutos)
     pub wood_items: Vec<Sprite>,      // 4 x 48x48 (Roble, Pino, Sauce, Palma)
     pub stick_item: Sprite,           // 48x48 (Palos de arbusto)
+    pub coal_item: Sprite,            // 48x48 (Carbón mineral)
     pub crop_items: Vec<Sprite>,      // 2 x 48x48 (Papas, Zanahorias)
     pub seed_items: Vec<Sprite>,      // 2 x 48x48 (Semillas de Papa y Zanahoria)
-    pub ores: Vec<Sprite>,            // 3 x 48x48 (Menas de roca minables)
-    pub tools: Vec<Sprite>,           // 5 x 48x48 (Pala, Pico, Espada, Hacha, Azada)
+    pub tree_sapling_item: Sprite,    // 48x48 (Brote de árbol plantable)
+    pub ores: Vec<Sprite>,            // 3 x 48x48 (Menas de roca minables: Carbón, Férrica, Cuarzo)
+    pub tools: Vec<Sprite>,           // 6 x 48x48 (Pala, Pico, Espada, Hacha, Azada, Cincel)
     pub tilled_soil: Sprite,          // 64x64 tierra labrada
     pub crop_potato: Vec<Sprite>,     // 3 x 64x64 etapas papa
     pub crop_carrot: Vec<Sprite>,     // 3 x 64x64 etapas zanahoria
@@ -178,11 +184,17 @@ pub struct PixelAtlas {
     pub wood_door_open_v: Sprite,         // 64x64 puerta vertical abierta
     pub door_blueprint: Sprite,           // 64x64 plano de puerta
     pub carpenter_bench: Vec<Sprite>,     // 2 x 64x64 [plano, construida]
+    pub mason_bench: Vec<Sprite>,         // 2 x 64x64 [plano, construida]
+    pub furnace: Vec<Sprite>,             // 3 x 64x64 [plano, construido f0, construido f1]
+    pub statue: Vec<Sprite>,              // 2 x 64x64 [plano, construida]
     pub plank_item: Sprite,               // 48x48 tablones de madera
     pub cup_item: Sprite,                 // 48x48 vaso de madera
     pub bucket_item: Sprite,              // 48x48 cubo de madera
     pub door_item: Sprite,                // 48x48 puerta portátil
     pub barrel_item: Sprite,              // 48x48 barril artesanal
+    pub stone_brick_item: Sprite,         // 48x48 ladrillos de piedra
+    pub furnace_item: Sprite,             // 48x48 horno portátil
+    pub statue_item: Sprite,              // 48x48 estatua portátil
 }
 
 impl PixelAtlas {
@@ -193,13 +205,17 @@ impl PixelAtlas {
             stone: (0..4).map(|v| generate_stone_tile_64(seed, v)).collect(),
             sea: (0..4).map(|f| generate_sea_tile_64(seed, f)).collect(),
             trees: (0..4).map(|s| generate_tree_64(seed, s)).collect(),
+            trees_small: (0..4).map(|s| generate_tree_stage_64(seed, s, 0)).collect(),
+            trees_medium: (0..4).map(|s| generate_tree_stage_64(seed, s, 1)).collect(),
             refuge: (0..2).map(generate_refuge_64).collect(),
             shrubs: (0..3).map(|s| generate_shrub_48(seed, s)).collect(),
             resources: (0..3).map(generate_resource_48).collect(),
             wood_items: (0..4).map(generate_wood_48).collect(),
             stick_item: generate_sticks_48(),
+            coal_item: generate_coal_48(),
             crop_items: (0..2).map(generate_crop_item_48).collect(),
             seed_items: (0..2).map(generate_seed_item_48).collect(),
+            tree_sapling_item: generate_tree_sapling_48(),
             ores: (0..3).map(|v| generate_ore_vein_48(seed, v)).collect(),
             tools: vec![
                 generate_tool_48(ToolKind::Shovel),
@@ -207,6 +223,7 @@ impl PixelAtlas {
                 generate_tool_48(ToolKind::Sword),
                 generate_tool_48(ToolKind::Axe),
                 generate_tool_48(ToolKind::Hoe),
+                generate_tool_48(ToolKind::Chisel),
             ],
             tilled_soil: generate_tilled_soil_64(),
             crop_potato: (0..3).map(|st| generate_crop_stage_64(0, st)).collect(),
@@ -224,11 +241,24 @@ impl PixelAtlas {
                 generate_carpenter_bench_64(false),
                 generate_carpenter_bench_64(true),
             ],
+            mason_bench: vec![
+                generate_mason_bench_64(false),
+                generate_mason_bench_64(true),
+            ],
+            furnace: vec![
+                generate_furnace_64(false, 0),
+                generate_furnace_64(true, 0),
+                generate_furnace_64(true, 1),
+            ],
+            statue: vec![generate_statue_64(false), generate_statue_64(true)],
             plank_item: generate_plank_48(),
             cup_item: generate_wooden_cup_48(),
             bucket_item: generate_wooden_bucket_48(),
             door_item: generate_wooden_door_item_48(),
             barrel_item: generate_wooden_barrel_48(),
+            stone_brick_item: generate_stone_brick_48(),
+            furnace_item: generate_furnace_item_48(),
+            statue_item: generate_statue_item_48(),
         }
     }
 }
@@ -246,6 +276,10 @@ mod tests {
         assert_eq!(atlas.stone[0].w, 64);
         assert_eq!(atlas.sea[0].w, 64);
         assert_eq!(atlas.trees[0].w, 64);
+        assert_eq!(atlas.trees_small.len(), 4);
+        assert_eq!(atlas.trees_medium.len(), 4);
+        assert_eq!(atlas.trees_small[0].w, 64);
+        assert_eq!(atlas.trees_medium[3].h, 64);
         assert_eq!(atlas.refuge[0].w, 64);
         assert_eq!(atlas.wall_wood.len(), 16);
         assert_eq!(atlas.wall_wood[0].w, 64);
@@ -256,6 +290,12 @@ mod tests {
         assert_eq!(atlas.wood_door_v.h, 64);
         assert_eq!(atlas.carpenter_bench.len(), 2);
         assert_eq!(atlas.carpenter_bench[1].w, 64);
+        assert_eq!(atlas.mason_bench.len(), 2);
+        assert_eq!(atlas.mason_bench[1].w, 64);
+        assert_eq!(atlas.furnace.len(), 3);
+        assert_eq!(atlas.furnace[1].h, 64);
+        assert_eq!(atlas.statue.len(), 2);
+        assert_eq!(atlas.statue[1].w, 64);
         assert_eq!(atlas.tilled_soil.w, 64);
         assert_eq!(atlas.crop_potato.len(), 3);
         assert_eq!(atlas.crop_carrot.len(), 3);
@@ -266,11 +306,16 @@ mod tests {
         assert_eq!(atlas.wood_items.len(), 4);
         assert_eq!(atlas.wood_items[3].w, 48);
         assert_eq!(atlas.stick_item.w, 48);
+        assert_eq!(atlas.coal_item.w, 48);
+        assert_eq!(atlas.tree_sapling_item.h, 48);
         assert_eq!(atlas.plank_item.w, 48);
         assert_eq!(atlas.cup_item.w, 48);
         assert_eq!(atlas.bucket_item.w, 48);
         assert_eq!(atlas.door_item.w, 48);
         assert_eq!(atlas.barrel_item.h, 48);
+        assert_eq!(atlas.stone_brick_item.w, 48);
+        assert_eq!(atlas.furnace_item.w, 48);
+        assert_eq!(atlas.statue_item.h, 48);
         assert_eq!(atlas.crop_items.len(), 2);
         assert_eq!(atlas.crop_items[0].w, 48);
         assert_eq!(atlas.seed_items.len(), 2);
@@ -279,9 +324,9 @@ mod tests {
         assert_eq!(atlas.ores.len(), 3);
         assert_eq!(atlas.ores[0].w, 48);
         assert_eq!(atlas.ores[0].h, 48);
-        assert_eq!(atlas.tools.len(), 5);
+        assert_eq!(atlas.tools.len(), 6);
         assert_eq!(atlas.tools[0].w, 48);
-        assert_eq!(atlas.tools[4].h, 48);
+        assert_eq!(atlas.tools[5].h, 48);
 
         // Validar unión continua de paredes de troncos hacia Este-Oeste y Norte-Sur
         let wall_ew = &atlas.wall_wood[0b0010 | 0b1000];
@@ -295,7 +340,7 @@ mod tests {
         assert_eq!(wall_ns.get(32, 63)[3], 255);
 
         let app = ColonistAppearance::from_seed(77);
-        let col = generate_colonist_frame(&app, ColonistAnim::Work, 1, 1, 0, ToolKind::Pickaxe);
+        let col = generate_colonist_frame(&app, ColonistAnim::Work, 1, 1, 0, ToolKind::Chisel);
         assert_eq!(col.w, 48);
         assert_eq!(col.h, 48);
         assert!(col.pixels.chunks_exact(4).any(|px| px[3] == 255));

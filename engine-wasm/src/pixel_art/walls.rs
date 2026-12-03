@@ -179,7 +179,7 @@ fn draw_cylindrical_v_log(
     }
 }
 
-/// Dibuja los dos troncos frontales apilados (elevación 2.5D orientada al sur, más sombreada).
+/// Dibuja la fachada sur arquitectónica de la pared (tablas sombreadas, postes esquineros y zócalo basal).
 fn draw_front_wall_logs(
     sp: &mut Sprite,
     x0: i32,
@@ -188,9 +188,34 @@ fn draw_front_wall_logs(
     cap_right: bool,
     seed_off: i32,
 ) {
-    draw_cylindrical_h_log(sp, x0, x1, 36, 46, cap_left, cap_right, false, seed_off + 7);
-    draw_cylindrical_h_log(sp, x0, x1, 46, 56, cap_left, cap_right, false, seed_off + 19);
-    sp.fill_rect(x0, 35, x1 - x0, 2, rgba(42, 26, 16, 255));
+    // Dos hiladas frontales de alzado sombreado (y=29..54) + zócalo pétreo basal (y=54..60)
+    draw_cylindrical_h_log(sp, x0, x1, 29, 41, cap_left, cap_right, false, seed_off + 7);
+    draw_cylindrical_h_log(sp, x0, x1, 41, 54, cap_left, cap_right, false, seed_off + 19);
+    // Voladizo oscuro bajo la corona superior
+    sp.fill_rect(x0, 28, x1 - x0, 2, rgba(34, 21, 13, 255));
+
+    // Postes verticales de refuerzo en extremos libres para dar aspecto de muro real
+    let post_dark = rgba(52, 34, 21, 255);
+    let post_mid = rgba(88, 58, 36, 255);
+    if cap_left && x1 - x0 >= 14 {
+        sp.fill_rect(x0 + 1, 29, 5, 25, post_dark);
+        sp.fill_rect(x0 + 2, 30, 3, 23, post_mid);
+    }
+    if cap_right && x1 - x0 >= 14 {
+        sp.fill_rect(x1 - 6, 29, 5, 25, post_dark);
+        sp.fill_rect(x1 - 5, 30, 3, 23, post_mid);
+    }
+
+    // Zócalo basal de piedra y madera asentado en tierra sin flotar
+    let sill_deep = rgba(44, 46, 50, 255);
+    let sill_mid = rgba(76, 78, 82, 255);
+    let sill_hi = rgba(108, 108, 110, 255);
+    sp.fill_rect(x0, 54, x1 - x0, 6, sill_deep);
+    sp.fill_rect(x0, 55, x1 - x0, 3, sill_mid);
+    sp.fill_rect(x0, 55, x1 - x0, 1, sill_hi);
+    for sx in (x0 + 6..x1.saturating_sub(4)).step_by(12) {
+        sp.fill_rect(sx, 55, 1, 4, sill_deep);
+    }
 }
 
 /// Dibuja la corona superior de troncos horizontales (vista 2.5D iluminada desde arriba).
@@ -202,18 +227,18 @@ fn draw_top_crown_h(
     cap_right: bool,
     seed_off: i32,
 ) {
-    draw_cylindrical_h_log(sp, x0, x1, 10, 23, cap_left, cap_right, true, seed_off + 3);
-    draw_cylindrical_h_log(sp, x0, x1, 23, 36, cap_left, cap_right, true, seed_off + 11);
+    draw_cylindrical_h_log(sp, x0, x1, 6, 17, cap_left, cap_right, true, seed_off + 3);
+    draw_cylindrical_h_log(sp, x0, x1, 17, 29, cap_left, cap_right, true, seed_off + 11);
 }
 
-/// Dibuja tres troncos verticales cilíndricos emparejados (ancho uniforme x=12..52).
+/// Dibuja tres troncos verticales cilíndricos emparejados (ancho uniforme x=10..54).
 fn draw_paired_v_trunks(sp: &mut Sprite, y0: i32, y1: i32, cap_top: bool, seed_off: i32) {
-    draw_cylindrical_v_log(sp, 12, 25, y0, y1, cap_top, seed_off + 5);
-    draw_cylindrical_v_log(sp, 25, 39, y0, y1, cap_top, seed_off + 13);
-    draw_cylindrical_v_log(sp, 39, 52, y0, y1, cap_top, seed_off + 23);
+    draw_cylindrical_v_log(sp, 10, 24, y0, y1, cap_top, seed_off + 5);
+    draw_cylindrical_v_log(sp, 24, 40, y0, y1, cap_top, seed_off + 13);
+    draw_cylindrical_v_log(sp, 40, 54, y0, y1, cap_top, seed_off + 23);
 }
 
-/// Dibuja un encastre limpio de troncos en esquinas/cruces dentro de x=12..52, y=10..36.
+/// Dibuja un encastre limpio de troncos en esquinas/cruces dentro de x=10..54, y=6..29.
 fn draw_corner_saddle_notch(
     sp: &mut Sprite,
     show_left_ends: bool,
@@ -227,25 +252,25 @@ fn draw_corner_saddle_notch(
     let cut_core = rgba(138, 96, 56, 255);
 
     if draw_bottom_crease {
-        sp.fill_rect(12, 35, 40, 2, bark_deep);
+        sp.fill_rect(10, 28, 44, 2, bark_deep);
     }
     if show_left_ends {
-        for &cy in &[16i32, 29i32] {
-            sp.fill_ellipse(15.0, cy as f32, 2.8, 4.4, bark_deep);
-            sp.fill_ellipse(15.0, cy as f32, 2.0, 3.4, cut_outer);
-            sp.fill_ellipse(15.0, cy as f32, 1.2, 2.0, cut_ring);
-            sp.set(15, cy, cut_core);
+        for &cy in &[12i32, 23i32] {
+            sp.fill_ellipse(13.0, cy as f32, 2.8, 4.0, bark_deep);
+            sp.fill_ellipse(13.0, cy as f32, 2.0, 3.1, cut_outer);
+            sp.fill_ellipse(13.0, cy as f32, 1.2, 1.8, cut_ring);
+            sp.set(13, cy, cut_core);
         }
     } else if show_right_ends {
-        for &cy in &[16i32, 29i32] {
-            sp.fill_ellipse(48.0, cy as f32, 2.8, 4.4, bark_deep);
-            sp.fill_ellipse(48.0, cy as f32, 2.0, 3.4, cut_outer);
-            sp.fill_ellipse(48.0, cy as f32, 1.2, 2.0, cut_ring);
-            sp.set(48, cy, cut_core);
+        for &cy in &[12i32, 23i32] {
+            sp.fill_ellipse(50.0, cy as f32, 2.8, 4.0, bark_deep);
+            sp.fill_ellipse(50.0, cy as f32, 2.0, 3.1, cut_outer);
+            sp.fill_ellipse(50.0, cy as f32, 1.2, 1.8, cut_ring);
+            sp.set(50, cy, cut_core);
         }
     } else {
-        sp.fill_rect(30, 12, 4, 22, bark_deep);
-        sp.fill_rect(31, 13, 2, 20, bark_mid);
+        sp.fill_rect(30, 8, 4, 19, bark_deep);
+        sp.fill_rect(31, 9, 2, 17, bark_mid);
     }
 }
 
@@ -295,7 +320,7 @@ fn apply_wall_outline_mask(sp: &mut Sprite, mask: u8) {
     }
 }
 
-/// Genera sprite 64x64 de pared de TRONCOS 2.5D sin procesar con auto-tiling exacto (`mask`: N=1, E=2, S=4, W=8).
+/// Genera sprite 64x64 de pared de TRONCOS 2.5D arquitectónica con zócalo basal y auto-tiling NESW (`N=1, E=2, S=4, W=8`).
 pub fn generate_wood_wall_64(mask: u8) -> Sprite {
     let mut sp = Sprite::new(64, 64);
     let has_n = (mask & 1) != 0;
@@ -303,47 +328,48 @@ pub fn generate_wood_wall_64(mask: u8) -> Sprite {
     let has_s = (mask & 4) != 0;
     let has_w = (mask & 8) != 0;
 
-    let shadow = rgba(14, 16, 16, 102);
-    let sx0 = if has_w { 0 } else { 11 };
-    let sx1 = if has_e { 64 } else { 53 };
+    let shadow = rgba(14, 16, 16, 118);
+    let side_shadow = rgba(14, 16, 16, 72);
+    let sx0 = if has_w { 0 } else { 9 };
+    let sx1 = if has_e { 64 } else { 55 };
     if !has_s {
-        sp.fill_rect(sx0, 56, sx1 - sx0, 5, shadow);
+        sp.fill_rect(sx0, 60, sx1 - sx0, 4, shadow);
     } else {
         if has_w {
-            sp.fill_rect(0, 56, 12, 5, shadow);
+            sp.fill_rect(0, 60, 10, 4, shadow);
         }
         if has_e {
-            sp.fill_rect(52, 56, 12, 5, shadow);
+            sp.fill_rect(54, 60, 10, 4, shadow);
         }
-        sp.fill_rect(9, 36, 3, 28, rgba(14, 16, 16, 68));
-        sp.fill_rect(52, 36, 3, 28, rgba(14, 16, 16, 68));
+        sp.fill_rect(7, 29, 3, 35, side_shadow);
+        sp.fill_rect(54, 29, 3, 35, side_shadow);
     }
 
     if has_w {
-        draw_top_crown_h(&mut sp, 0, 14, false, false, 1);
-        draw_front_wall_logs(&mut sp, 0, 14, false, false, 2);
+        draw_top_crown_h(&mut sp, 0, 12, false, false, 1);
+        draw_front_wall_logs(&mut sp, 0, 12, false, false, 2);
     }
     if has_e {
-        draw_top_crown_h(&mut sp, 50, 64, false, false, 3);
-        draw_front_wall_logs(&mut sp, 50, 64, false, false, 4);
+        draw_top_crown_h(&mut sp, 52, 64, false, false, 3);
+        draw_front_wall_logs(&mut sp, 52, 64, false, false, 4);
     }
 
     if has_n {
-        draw_paired_v_trunks(&mut sp, 0, 36, false, 7);
+        draw_paired_v_trunks(&mut sp, 0, 29, false, 7);
     }
 
     if has_s {
         if has_e || has_w {
-            let cx0 = if has_w { 0 } else { 12 };
-            let cx1 = if has_e { 64 } else { 52 };
-            draw_paired_v_trunks(&mut sp, if has_n { 0 } else { 10 }, 64, false, 15);
+            let cx0 = if has_w { 0 } else { 10 };
+            let cx1 = if has_e { 64 } else { 54 };
+            draw_paired_v_trunks(&mut sp, if has_n { 0 } else { 6 }, 64, false, 15);
             if !has_n {
                 draw_top_crown_h(&mut sp, cx0, cx1, !has_w, !has_e, 11);
                 if has_e && !has_w {
-                    draw_cylindrical_v_log(&mut sp, 12, 25, 22, 64, false, 9);
+                    draw_cylindrical_v_log(&mut sp, 10, 24, 18, 64, false, 9);
                     draw_corner_saddle_notch(&mut sp, true, false, false);
                 } else if has_w && !has_e {
-                    draw_cylindrical_v_log(&mut sp, 39, 52, 22, 64, false, 19);
+                    draw_cylindrical_v_log(&mut sp, 40, 54, 18, 64, false, 19);
                     draw_corner_saddle_notch(&mut sp, false, true, false);
                 } else {
                     draw_corner_saddle_notch(&mut sp, false, false, false);
@@ -352,29 +378,29 @@ pub fn generate_wood_wall_64(mask: u8) -> Sprite {
                 draw_corner_saddle_notch(&mut sp, !has_w, !has_e, false);
             }
         } else {
-            let vy0 = if has_n { 0 } else { 10 };
+            let vy0 = if has_n { 0 } else { 6 };
             draw_paired_v_trunks(&mut sp, vy0, 64, !has_n, 23);
             if has_n {
-                sp.fill_rect(12, 30, 40, 4, rgba(58, 40, 24, 255));
-                sp.fill_rect(13, 31, 38, 2, rgba(146, 120, 78, 255));
+                sp.fill_rect(10, 27, 44, 4, rgba(58, 40, 24, 255));
+                sp.fill_rect(11, 28, 42, 2, rgba(146, 120, 78, 255));
             }
         }
     } else {
-        let cx0 = if has_w { 0 } else { 12 };
-        let cx1 = if has_e { 64 } else { 52 };
+        let cx0 = if has_w { 0 } else { 10 };
+        let cx1 = if has_e { 64 } else { 54 };
         if !has_n {
             draw_top_crown_h(&mut sp, cx0, cx1, !has_w, !has_e, 29);
             draw_front_wall_logs(&mut sp, cx0, cx1, !has_w, !has_e, 31);
             if has_e && has_w {
-                sp.fill_rect(30, 10, 4, 46, rgba(58, 40, 24, 255));
-                sp.fill_rect(31, 11, 2, 44, rgba(146, 120, 78, 255));
+                sp.fill_rect(30, 6, 4, 48, rgba(58, 40, 24, 255));
+                sp.fill_rect(31, 7, 2, 46, rgba(146, 120, 78, 255));
             }
         } else if !has_e && !has_w {
-            draw_paired_v_trunks(&mut sp, 0, 36, false, 7);
-            draw_front_wall_logs(&mut sp, 12, 52, true, true, 37);
+            draw_paired_v_trunks(&mut sp, 0, 29, false, 7);
+            draw_front_wall_logs(&mut sp, 10, 54, true, true, 37);
         } else {
             draw_front_wall_logs(&mut sp, cx0, cx1, !has_w, !has_e, 41);
-            draw_paired_v_trunks(&mut sp, 0, 36, false, 7);
+            draw_paired_v_trunks(&mut sp, 0, 29, false, 7);
             draw_corner_saddle_notch(&mut sp, !has_w, !has_e, true);
         }
     }
@@ -394,41 +420,41 @@ pub fn generate_wall_blueprint_64(mask: u8) -> Sprite {
     let fill = rgba(212, 166, 86, 62);
     let line = rgba(242, 202, 118, 225);
 
-    sp.fill_rect(12, 10, 40, 46, fill);
+    sp.fill_rect(10, 6, 44, 54, fill);
     if has_n {
-        sp.fill_rect(12, 0, 40, 10, fill);
-        sp.fill_rect(12, 0, 2, 10, line);
-        sp.fill_rect(50, 0, 2, 10, line);
+        sp.fill_rect(10, 0, 44, 6, fill);
+        sp.fill_rect(10, 0, 2, 6, line);
+        sp.fill_rect(52, 0, 2, 6, line);
     } else {
-        for x in (12..52).step_by(6) {
-            sp.fill_rect(x, 10, 4, 2, line);
+        for x in (10..54).step_by(6) {
+            sp.fill_rect(x, 6, 4, 2, line);
         }
     }
     if has_s {
-        sp.fill_rect(12, 56, 40, 8, fill);
-        sp.fill_rect(12, 56, 2, 8, line);
-        sp.fill_rect(50, 56, 2, 8, line);
+        sp.fill_rect(10, 60, 44, 4, fill);
+        sp.fill_rect(10, 60, 2, 4, line);
+        sp.fill_rect(52, 60, 2, 4, line);
     } else {
-        for x in (12..52).step_by(6) {
-            sp.fill_rect(x, 54, 4, 2, line);
+        for x in (10..54).step_by(6) {
+            sp.fill_rect(x, 58, 4, 2, line);
         }
     }
     if has_w {
-        sp.fill_rect(0, 10, 12, 46, fill);
-        sp.fill_rect(0, 10, 12, 2, line);
-        sp.fill_rect(0, 54, 12, 2, line);
+        sp.fill_rect(0, 6, 10, 54, fill);
+        sp.fill_rect(0, 6, 10, 2, line);
+        sp.fill_rect(0, 58, 10, 2, line);
     } else {
-        for y in (10..56).step_by(6) {
-            sp.fill_rect(12, y, 2, 4, line);
+        for y in (6..60).step_by(6) {
+            sp.fill_rect(10, y, 2, 4, line);
         }
     }
     if has_e {
-        sp.fill_rect(52, 10, 12, 46, fill);
-        sp.fill_rect(52, 10, 12, 2, line);
-        sp.fill_rect(52, 54, 12, 2, line);
+        sp.fill_rect(54, 6, 10, 54, fill);
+        sp.fill_rect(54, 6, 10, 2, line);
+        sp.fill_rect(54, 58, 10, 2, line);
     } else {
-        for y in (10..56).step_by(6) {
-            sp.fill_rect(50, y, 2, 4, line);
+        for y in (6..60).step_by(6) {
+            sp.fill_rect(52, y, 2, 4, line);
         }
     }
     sp
@@ -506,57 +532,61 @@ pub fn generate_wood_door_64(vertical: bool, open: bool) -> Sprite {
     let plank = rgba(168, 120, 68, 255);
     let plank_hi = rgba(198, 148, 92, 255);
     let plank_dark = rgba(118, 78, 44, 255);
+    let sill = rgba(76, 78, 82, 255);
     let iron = rgba(86, 94, 102, 255);
     let brass = rgba(232, 190, 92, 255);
 
     if !vertical {
+        // Sombra y umbral pétreo enrasado con muros E-O
+        sp.fill_rect(0, 56, 64, 5, rgba(14, 16, 16, 98));
+        sp.fill_rect(10, 54, 44, 5, sill);
         // Postes laterales enlazando muros E-O
-        sp.fill_rect(0, 18, 12, 38, post);
-        sp.fill_rect(2, 19, 8, 14, post_hi);
-        sp.fill_rect(52, 18, 12, 38, post);
-        sp.fill_rect(54, 19, 8, 14, post_hi);
-        // Dintel superior ligero
-        sp.fill_rect(10, 14, 44, 6, post);
-        sp.fill_rect(12, 15, 40, 2, post_hi);
+        sp.fill_rect(0, 12, 12, 44, post);
+        sp.fill_rect(2, 13, 8, 14, post_hi);
+        sp.fill_rect(52, 12, 12, 44, post);
+        sp.fill_rect(54, 13, 8, 14, post_hi);
+        // Dintel superior arquitectónico
+        sp.fill_rect(10, 9, 44, 8, post);
+        sp.fill_rect(12, 10, 40, 3, post_hi);
 
         if open {
             // Hoja batida hacia dentro en el lado izquierdo
-            sp.fill_rect(12, 18, 10, 34, plank_dark);
-            sp.fill_rect(13, 20, 7, 30, plank_hi);
+            sp.fill_rect(12, 17, 10, 38, plank_dark);
+            sp.fill_rect(13, 18, 7, 35, plank_hi);
             sp.fill_rect(12, 24, 9, 2, iron);
-            sp.fill_rect(12, 42, 9, 2, iron);
+            sp.fill_rect(12, 44, 9, 2, iron);
         } else {
             // Hoja cerrada de tablones
-            sp.fill_rect(12, 20, 40, 34, plank_dark);
-            sp.fill_rect(14, 22, 36, 30, plank);
+            sp.fill_rect(12, 17, 40, 38, plank_dark);
+            sp.fill_rect(14, 19, 36, 34, plank);
             for bx in (18..50).step_by(6) {
-                sp.fill_rect(bx, 22, 1, 30, plank_dark);
-                sp.fill_rect(bx + 1, 22, 2, 30, plank_hi);
+                sp.fill_rect(bx, 19, 1, 34, plank_dark);
+                sp.fill_rect(bx + 1, 19, 2, 34, plank_hi);
             }
-            sp.fill_rect(13, 27, 38, 3, post);
-            sp.fill_rect(13, 42, 38, 3, post);
-            sp.fill_rect(13, 28, 9, 2, iron);
-            sp.fill_rect(13, 43, 9, 2, iron);
+            sp.fill_rect(13, 26, 38, 3, post);
+            sp.fill_rect(13, 43, 38, 3, post);
+            sp.fill_rect(13, 27, 9, 2, iron);
+            sp.fill_rect(13, 44, 9, 2, iron);
             sp.fill_rect(45, 34, 3, 4, brass);
         }
     } else {
-        // Postes N-S y umbral vertical
-        sp.fill_rect(14, 0, 36, 12, post);
-        sp.fill_rect(16, 2, 32, 6, post_hi);
-        sp.fill_rect(14, 52, 36, 12, post);
-        sp.fill_rect(16, 54, 32, 6, post_hi);
+        // Postes N-S y umbral vertical alineados con ancho x=10..54
+        sp.fill_rect(10, 0, 44, 10, post);
+        sp.fill_rect(12, 2, 40, 5, post_hi);
+        sp.fill_rect(10, 54, 44, 10, post);
+        sp.fill_rect(12, 56, 40, 5, post_hi);
 
         if open {
-            sp.fill_rect(14, 12, 32, 10, plank_dark);
-            sp.fill_rect(16, 13, 28, 7, plank_hi);
+            sp.fill_rect(12, 10, 36, 10, plank_dark);
+            sp.fill_rect(14, 11, 32, 7, plank_hi);
         } else {
-            sp.fill_rect(22, 12, 20, 40, plank_dark);
-            sp.fill_rect(24, 13, 16, 38, plank);
-            sp.fill_rect(25, 14, 5, 36, plank_hi);
-            sp.fill_rect(31, 13, 1, 38, plank_dark);
-            sp.fill_rect(23, 18, 18, 2, iron);
-            sp.fill_rect(23, 42, 18, 2, iron);
-            sp.fill_rect(36, 30, 3, 4, brass);
+            sp.fill_rect(21, 10, 22, 44, plank_dark);
+            sp.fill_rect(23, 11, 18, 42, plank);
+            sp.fill_rect(24, 12, 6, 40, plank_hi);
+            sp.fill_rect(31, 11, 1, 42, plank_dark);
+            sp.fill_rect(22, 18, 20, 2, iron);
+            sp.fill_rect(22, 44, 20, 2, iron);
+            sp.fill_rect(37, 30, 3, 4, brass);
         }
     }
 
@@ -569,12 +599,12 @@ pub fn generate_door_blueprint_64() -> Sprite {
     let mut sp = Sprite::new(64, 64);
     let fill = rgba(124, 198, 214, 72);
     let line = rgba(164, 232, 244, 235);
-    sp.fill_rect(12, 18, 40, 36, fill);
-    sp.fill_rect(12, 18, 40, 2, line);
-    sp.fill_rect(12, 52, 40, 2, line);
-    sp.fill_rect(12, 18, 2, 36, line);
-    sp.fill_rect(50, 18, 2, 36, line);
-    sp.fill_rect(31, 20, 2, 32, line);
+    sp.fill_rect(10, 12, 44, 46, fill);
+    sp.fill_rect(10, 12, 44, 2, line);
+    sp.fill_rect(10, 56, 44, 2, line);
+    sp.fill_rect(10, 12, 2, 46, line);
+    sp.fill_rect(52, 12, 2, 46, line);
+    sp.fill_rect(31, 14, 2, 42, line);
     sp
 }
 
@@ -632,6 +662,151 @@ pub fn generate_carpenter_bench_64(built: bool) -> Sprite {
     sp.set(22, 52, plank);
     sp.set(28, 53, plank);
     sp.set(39, 51, plank);
+
+    sp.apply_outline(rgba(18, 20, 22, 240));
+    sp
+}
+
+/// Genera sprite 64x64 de la Mesa de Cantero (`built = false` plano, `true` mesa de piedra y cincel).
+pub fn generate_mason_bench_64(built: bool) -> Sprite {
+    let mut sp = Sprite::new(64, 64);
+    if !built {
+        let fill = rgba(146, 166, 186, 68);
+        let line = rgba(188, 212, 232, 230);
+        sp.fill_rect(8, 20, 48, 30, fill);
+        sp.fill_rect(8, 20, 48, 2, line);
+        sp.fill_rect(8, 48, 48, 2, line);
+        sp.fill_rect(8, 20, 2, 30, line);
+        sp.fill_rect(54, 20, 2, 30, line);
+        sp.fill_rect(18, 28, 28, 10, fill);
+        return sp;
+    }
+
+    sp.fill_ellipse(32.0, 52.0, 23.0, 6.5, rgba(14, 16, 16, 110));
+
+    let stone_dark = rgba(76, 82, 90, 255);
+    let stone_mid = rgba(124, 132, 140, 255);
+    let stone_hi = rgba(170, 178, 186, 255);
+    let wood_dark = rgba(88, 58, 34, 255);
+    let wood_mid = rgba(146, 102, 58, 255);
+    let steel = rgba(196, 210, 222, 255);
+
+    // Soportes gruesos de mampostería
+    sp.fill_rect(10, 35, 8, 17, stone_dark);
+    sp.fill_rect(11, 35, 4, 16, stone_mid);
+    sp.fill_rect(46, 35, 8, 17, stone_dark);
+    sp.fill_rect(47, 35, 4, 16, stone_mid);
+    sp.fill_rect(17, 43, 30, 5, wood_dark);
+
+    // Tablero robusto reforzado de losa
+    sp.fill_rect(7, 21, 50, 15, stone_dark);
+    sp.fill_rect(9, 22, 46, 9, stone_mid);
+    sp.fill_rect(9, 22, 46, 3, stone_hi);
+
+    // Bloque de piedra a medio cincelar + cincel y mazo de cantero
+    sp.fill_rect(14, 17, 16, 10, stone_dark);
+    sp.fill_rect(15, 18, 14, 7, stone_hi);
+    sp.fill_rect(35, 25, 12, 3, steel);
+    sp.fill_rect(47, 25, 5, 3, wood_mid);
+    sp.fill_rect(38, 19, 8, 4, wood_dark);
+    sp.fill_rect(42, 22, 2, 7, wood_mid);
+    // Virutas de piedra
+    sp.set(22, 52, stone_hi);
+    sp.set(29, 53, stone_mid);
+    sp.set(37, 51, stone_hi);
+
+    sp.apply_outline(rgba(18, 20, 22, 240));
+    sp
+}
+
+/// Genera sprite 64x64 de Horno de mampostería (`built = false` plano, `true` con 2 frames de fuego).
+pub fn generate_furnace_64(built: bool, frame: usize) -> Sprite {
+    let mut sp = Sprite::new(64, 64);
+    if !built {
+        let fill = rgba(226, 134, 74, 68);
+        let line = rgba(248, 178, 112, 230);
+        sp.fill_rect(16, 16, 32, 36, fill);
+        sp.fill_rect(16, 16, 32, 2, line);
+        sp.fill_rect(16, 50, 32, 2, line);
+        sp.fill_rect(16, 16, 2, 36, line);
+        sp.fill_rect(46, 16, 2, 36, line);
+        sp.fill_rect(24, 34, 16, 16, line);
+        return sp;
+    }
+
+    sp.fill_ellipse(32.0, 54.0, 20.0, 6.0, rgba(14, 16, 16, 115));
+
+    let stone_dark = rgba(66, 70, 76, 255);
+    let stone_mid = rgba(108, 114, 122, 255);
+    let stone_hi = rgba(154, 162, 170, 255);
+    let soot = rgba(34, 32, 34, 255);
+    let flame_outer = rgba(232, 102, 36, 255);
+    let flame_core = rgba(252, 208, 92, 255);
+
+    // Chimenea superior
+    sp.fill_rect(24, 9, 16, 12, stone_dark);
+    sp.fill_rect(25, 10, 14, 10, stone_mid);
+    sp.fill_rect(23, 8, 18, 3, stone_hi);
+    // Humo sutil animado
+    let sx = if frame % 2 == 0 { 30.0 } else { 33.0 };
+    sp.fill_ellipse(sx, 5.0, 4.0, 2.5, rgba(164, 170, 178, 130));
+
+    // Cuerpo de ladrillo de piedra del horno
+    sp.fill_rect(14, 20, 36, 32, stone_dark);
+    sp.fill_rect(16, 22, 32, 28, stone_mid);
+    sp.fill_rect(15, 20, 34, 3, stone_hi);
+    for row in [27i32, 34, 41] {
+        sp.fill_rect(16, row, 32, 1, stone_dark);
+    }
+
+    // Boca arqueada con fuego vivo
+    sp.fill_rect(23, 35, 18, 15, soot);
+    sp.fill_ellipse(32.0, 35.0, 9.0, 4.0, soot);
+    let fshift = if frame % 2 == 0 { -1.0 } else { 1.0 };
+    sp.fill_ellipse(32.0 + fshift * 0.5, 44.0, 6.2, 5.2, flame_outer);
+    sp.fill_ellipse(32.0 - fshift * 0.4, 45.0, 3.6, 3.2, flame_core);
+
+    sp.apply_outline(rgba(18, 20, 22, 240));
+    sp
+}
+
+/// Genera sprite 64x64 de Estatua conmemorativa de piedra (`built = false` plano, `true` escultura).
+pub fn generate_statue_64(built: bool) -> Sprite {
+    let mut sp = Sprite::new(64, 64);
+    if !built {
+        let fill = rgba(154, 198, 224, 68);
+        let line = rgba(196, 232, 248, 230);
+        sp.fill_rect(18, 14, 28, 38, fill);
+        sp.fill_rect(18, 14, 28, 2, line);
+        sp.fill_rect(18, 50, 28, 2, line);
+        sp.fill_rect(18, 14, 2, 38, line);
+        sp.fill_rect(44, 14, 2, 38, line);
+        return sp;
+    }
+
+    sp.fill_ellipse(32.0, 54.0, 17.0, 5.5, rgba(14, 16, 16, 110));
+
+    let stone_dark = rgba(78, 86, 94, 255);
+    let stone_mid = rgba(132, 142, 150, 255);
+    let stone_hi = rgba(188, 198, 206, 255);
+    let gold = rgba(226, 184, 84, 255);
+
+    // Pedestal escalonado
+    sp.fill_rect(16, 44, 32, 9, stone_dark);
+    sp.fill_rect(18, 45, 28, 6, stone_mid);
+    sp.fill_rect(18, 44, 28, 2, stone_hi);
+    sp.fill_rect(20, 37, 24, 8, stone_dark);
+    sp.fill_rect(22, 38, 20, 5, stone_mid);
+    sp.fill_rect(26, 40, 12, 3, gold);
+
+    // Figura esculpida de colono pionero
+    sp.fill_rect(25, 22, 14, 16, stone_mid);
+    sp.fill_rect(26, 23, 6, 14, stone_hi);
+    sp.fill_capsule(25.0, 25.0, 20.0, 32.0, 2.0, stone_mid);
+    sp.fill_capsule(39.0, 25.0, 44.0, 18.0, 2.0, stone_hi);
+    // Cabeza con corona de laurel dorado
+    sp.fill_ellipse(32.0, 16.0, 5.2, 5.4, stone_hi);
+    sp.fill_rect(28, 11, 8, 2, gold);
 
     sp.apply_outline(rgba(18, 20, 22, 240));
     sp

@@ -5,8 +5,8 @@
 use crate::lua_vm::LuaVm;
 use crate::pixel_art::ColonistAnim;
 use crate::world::{
-    map_dimensions_for_code, BenchState, ColonistIntent, LeaderCriterion, ProfessionEntry, World,
-    FOCUS_NODES,
+    map_dimensions_for_code, BenchKind, BenchState, ColonistIntent, FloorState, LeaderCriterion,
+    ProfessionEntry, PropKind, StructureState, TileKind, WallState, World, FOCUS_NODES,
 };
 
 /// Construye la instantánea JSON completa de estado del mundo y la VM Lua para React.
@@ -31,9 +31,11 @@ pub fn build_hud_json(world: &World, lua: &LuaVm) -> String {
             ColonistIntent::TendFarm => "Cultivando",
             ColonistIntent::CutShrub => "Cortando arbusto",
             ColonistIntent::BuildFloor => "Colocando suelo",
-            ColonistIntent::BuildBench => "Montando carpintería",
-            ColonistIntent::CraftCarpenter => "Carpintería",
+            ColonistIntent::BuildBench => "Montando taller",
+            ColonistIntent::CraftCarpenter => "En el taller",
             ColonistIntent::RelayOrder => "Transmitiendo orden",
+            ColonistIntent::BuildStructure => "Erigiendo mampostería",
+            ColonistIntent::PlantTree => "Plantando brote",
         };
         let anim_label = match c.anim {
             ColonistAnim::Idle => "Reposo",
@@ -124,20 +126,169 @@ pub fn build_hud_json(world: &World, lua: &LuaVm) -> String {
             let pct = if built {
                 ((b.craft_progress / b.active_recipe.work_time()) * 100.0).round() as i32
             } else {
-                ((b.build_progress / 1.5) * 100.0).round() as i32
+                let total_build = match b.kind {
+                    BenchKind::Carpenter => 1.5,
+                    BenchKind::Mason => 1.6,
+                };
+                ((b.build_progress / total_build) * 100.0).round() as i32
             };
             format!(
-                r#"{{"id":{},"built":{},"recipeCode":{},"recipeName":"{}","autoCraft":{},"queuedOrders":{},"progressPct":{}}}"#,
+                r#"{{"id":{},"kind":{},"built":{},"recipeCode":{},"recipeName":"{}","autoCraft":{},"queuedOrders":{},"progressPct":{},"durability":{},"maxDurability":{}}}"#,
                 b.id,
+                b.kind as u8,
                 built,
                 b.active_recipe as u8,
                 b.active_recipe.label_es(),
                 b.auto_craft,
                 b.queued_orders,
-                pct.clamp(0, 100)
+                pct.clamp(0, 100),
+                b.durability,
+                b.max_durability
             )
         } else {
             "null".to_string()
+        }
+    } else {
+        "null".to_string()
+    };
+
+    let sel_object_json = if let Some(iid) = world.selected_item_id {
+        if let Some(it) = world.floor_items.iter().find(|i| i.id == iid) {
+            format!(
+                r#"{{"name":"{}","category":"{}","durability":{},"maxDurability":{},"usage":"{}","recipeHint":"{}","amount":{},"inStorage":{}}}"#,
+                escape_json(it.kind.label_es()),
+                escape_json(it.kind.category_es()),
+                it.durability,
+                it.max_durability,
+                escape_json(it.kind.usage_es()),
+                escape_json(it.kind.recipe_hint_es()),
+                it.amount,
+                it.in_storage
+            )
+        } else {
+            "null".to_string()
+        }
+    } else if let Some(sidx) = world.selected_structure_tile {
+        match world.structures.get(sidx).map(|s| (s.state, s.durability, s.max_durability)) {
+            Some((StructureState::Furnace, dur, max_d)) => format!(
+                r#"{{"name":"Horno de piedra","category":"Estructura utilitaria","durability":{},"maxDurability":{},"usage":"Emite calor y chispas que aumentan el confort de la colonia (+10% recuperación al dormir por horno).","recipeHint":"Mesa de Cantero: 4 Ladrillos → Horno portátil + emplazar con Horno","amount":1,"inStorage":false}}"#,
+                dur,
+                max_d.max(400)
+            ),
+            Some((StructureState::FurnaceBlueprint, _, max_d)) => format!(
+                r#"{{"name":"Plano de Horno de piedra","category":"Plano de estructura","durability":0,"maxDurability":{},"usage":"Requiere 1 Horno portátil fabricado en la Mesa de Cantero para completarse.","recipeHint":"Mesa de Cantero: 4 Ladrillos → 1 Horno portátil","amount":1,"inStorage":false}}"#,
+                max_d.max(400)
+            ),
+            Some((StructureState::Statue, dur, max_d)) => format!(
+                r#"{{"name":"Estatua tallada","category":"Monumento cultural","durability":{},"maxDurability":{},"usage":"Irradia un aura moral positiva (+12%) que inspira y acelera a los colonos cercanos (<160 px).","recipeHint":"Mesa de Cantero: 5 Ladrillos → Estatua portátil + emplazar con Estatua","amount":1,"inStorage":false}}"#,
+                dur,
+                max_d.max(500)
+            ),
+            Some((StructureState::StatueBlueprint, _, max_d)) => format!(
+                r#"{{"name":"Plano de Estatua tallada","category":"Plano de estructura","durability":0,"maxDurability":{},"usage":"Requiere 1 Estatua portátil tallada en la Mesa de Cantero para erigirse.","recipeHint":"Mesa de Cantero: 5 Ladrillos → 1 Estatua portátil","amount":1,"inStorage":false}}"#,
+                max_d.max(500)
+            ),
+            _ => "null".to_string(),
+        }
+    } else if let Some(widx) = world.selected_wall_tile {
+        match world.walls.get(widx).map(|w| (w.state, w.durability, w.max_durability)) {
+            Some((WallState::WoodWall, dur, max_d)) => format!(
+                r#"{{"name":"Pared de troncos","category":"Construcción defensiva","durability":{},"maxDurability":{},"usage":"Cierra habitaciones, protege contra intrusiones y encauza rutas alrededor de la colonia.","recipeHint":"Construcción directa: 3 Madera por segmento","amount":1,"inStorage":false}}"#,
+                dur,
+                max_d.max(260)
+            ),
+            Some((WallState::WoodBlueprint, _, max_d)) => format!(
+                r#"{{"name":"Plano de Pared de troncos","category":"Plano de construcción","durability":0,"maxDurability":{},"usage":"Los constructores traerán 3 de Madera para levantar este muro.","recipeHint":"3 Madera por segmento","amount":1,"inStorage":false}}"#,
+                max_d.max(260)
+            ),
+            Some((WallState::WoodDoor, dur, max_d)) => format!(
+                r#"{{"name":"Puerta de madera","category":"Acceso y paso","durability":{},"maxDurability":{},"usage":"Se integra en muros de troncos y se abre automáticamente cuando se acerca un colono.","recipeHint":"1 Puerta portátil de carpintería o 3 Tablones","amount":1,"inStorage":false}}"#,
+                dur,
+                max_d.max(220)
+            ),
+            Some((WallState::DoorBlueprint, _, max_d)) => format!(
+                r#"{{"name":"Plano de Puerta de madera","category":"Plano de construcción","durability":0,"maxDurability":{},"usage":"Puerta en obra para conectar habitaciones sin bloquear el tránsito.","recipeHint":"1 Puerta portátil o 3 Tablones","amount":1,"inStorage":false}}"#,
+                max_d.max(220)
+            ),
+            _ => "null".to_string(),
+        }
+    } else if let Some(pid) = world.selected_prop_id {
+        if let Some(p) = world.props.iter().find(|p| p.id == pid) {
+            let (pname, pcat, pdur, pmax, pusage, phint) = match p.kind {
+                PropKind::Tree => (
+                    "Árbol maduro",
+                    "Flora silvestre",
+                    (p.amount.max(0) * 25).min(100),
+                    100,
+                    "Aporta madera según el bioma y suelta 1 brote replantable al terminar la tala.",
+                    "Designar con Talar (Hacha recomendada)",
+                ),
+                PropKind::OreVein if p.subtype == 0 => (
+                    "Veta de carbón",
+                    "Recurso mineral",
+                    (p.amount.max(0) * 20).min(100),
+                    100,
+                    "Depósito mineral oscuro que entrega carbón al minarse con Pico o Cincel.",
+                    "Designar con Minar (Pico o Cincel)",
+                ),
+                PropKind::OreVein => (
+                    "Veta rocosa",
+                    "Recurso mineral",
+                    (p.amount.max(0) * 20).min(100),
+                    100,
+                    "Afloramiento rocoso que provee piedra para mesas de cantero y ladrillos.",
+                    "Designar con Minar (Pico recomendado)",
+                ),
+                PropKind::Shrub => (
+                    "Arbusto silvestre",
+                    "Flora silvestre",
+                    (p.amount.max(0) * 15).min(100),
+                    100,
+                    "Entrega bayas alimenticias, palos secos y semillas o brotes al cortarlo.",
+                    "Designar con Cortar",
+                ),
+                PropKind::Resource => (
+                    "Depósito natural",
+                    "Recurso del entorno",
+                    (p.amount.max(0) * 20).min(100),
+                    100,
+                    "Material natural recolectable presente en la superficie del bioma.",
+                    "Designar para recolección",
+                ),
+                PropKind::Refuge => (
+                    "Hoguera del Refugio",
+                    "Núcleo de la colonia",
+                    500,
+                    500,
+                    "Punto central de abrigo donde los colonos duermen para recuperar energía.",
+                    "Estructura fundacional del asentamiento",
+                ),
+            };
+            format!(
+                r#"{{"name":"{}","category":"{}","durability":{},"maxDurability":{},"usage":"{}","recipeHint":"{}","amount":{},"inStorage":false}}"#,
+                pname,
+                pcat,
+                pdur,
+                pmax,
+                escape_json(pusage),
+                escape_json(phint),
+                p.amount.max(1)
+            )
+        } else {
+            "null".to_string()
+        }
+    } else if let Some(flidx) = world.selected_floor_tile {
+        match world.floors.get(flidx).map(|f| (f.state, f.durability, f.max_durability)) {
+            Some((FloorState::WoodPlank, dur, max_d)) => format!(
+                r#"{{"name":"Suelo de tablones","category":"Pavimento interior","durability":{},"maxDurability":{},"usage":"Acelera un +25% el paso de los colonos y evita la ralentización sobre barro.","recipeHint":"Construcción directa: 2 Tablones por loseta","amount":1,"inStorage":false}}"#,
+                dur,
+                max_d.max(180)
+            ),
+            Some((FloorState::WoodPlankBlueprint, _, max_d)) => format!(
+                r#"{{"name":"Plano de Suelo de tablones","category":"Plano de pavimento","durability":0,"maxDurability":{},"usage":"Pavimento planificado que conectará pasillos e interiores rápidos.","recipeHint":"2 Tablones por loseta","amount":1,"inStorage":false}}"#,
+                max_d.max(180)
+            ),
+            _ => "null".to_string(),
         }
     } else {
         "null".to_string()
@@ -159,6 +310,7 @@ pub fn build_hud_json(world: &World, lua: &LuaVm) -> String {
     let cname = escape_json(&world.colony_name);
     let biome_name = escape_json(world.biome.label_es());
     let camera_biome = escape_json(world.camera_biome_label());
+    let water_tiles = world.tiles.iter().filter(|t| t.kind == TileKind::Sea).count();
 
     let leader_col = world
         .leader_id
@@ -225,8 +377,9 @@ pub fn build_hud_json(world: &World, lua: &LuaVm) -> String {
     );
 
     format!(
-        r#"{{"seed":{},"colonyName":"{}","biomeName":"{}","cameraBiome":"{}","mapSizeCode":{},"mapSizeLabel":"{}","gridW":{},"gridH":{},"wood":{},"woodOak":{},"woodPine":{},"woodWillow":{},"woodPalm":{},"sticks":{},"stone":{},"food":{},"potatoes":{},"carrots":{},"potatoSeeds":{},"carrotSeeds":{},"planks":{},"cups":{},"buckets":{},"craftedDoors":{},"barrels":{},"looseItems":{},"storedItems":{},"storageCells":{},"designatedTrees":{},"designatedOres":{},"designatedShrubs":{},"wallBlueprints":{},"builtWalls":{},"doorBlueprints":{},"builtDoors":{},"floorBlueprints":{},"builtFloors":{},"benchBlueprints":{},"builtBenches":{},"farmCells":{},"farmTasks":{},"cycle":{},"timeOfDay":{:.3},"colonists":{},"refugeX":{:.1},"refugeY":{:.1},"camX":{:.1},"camY":{:.1},"zoom":{:.2},"leader":{},"focusTree":{},"selected":{},"selectedFarm":{},"selectedBench":{},"luaLogs":[{}],"luaError":{}}}"#,
+        r#"{{"seed":{},"biomeGuide":{},"colonyName":"{}","biomeName":"{}","cameraBiome":"{}","mapSizeCode":{},"mapSizeLabel":"{}","gridW":{},"gridH":{},"waterTiles":{},"wood":{},"woodOak":{},"woodPine":{},"woodWillow":{},"woodPalm":{},"sticks":{},"stone":{},"coal":{},"food":{},"potatoes":{},"carrots":{},"potatoSeeds":{},"carrotSeeds":{},"treeSaplings":{},"planks":{},"stoneBricks":{},"cups":{},"buckets":{},"craftedDoors":{},"barrels":{},"craftedFurnaces":{},"craftedStatues":{},"looseItems":{},"storedItems":{},"storageCells":{},"designatedTrees":{},"designatedOres":{},"designatedShrubs":{},"wallBlueprints":{},"builtWalls":{},"doorBlueprints":{},"builtDoors":{},"floorBlueprints":{},"builtFloors":{},"benchBlueprints":{},"builtBenches":{},"masonBenchBlueprints":{},"builtMasonBenches":{},"furnaceBlueprints":{},"builtFurnaces":{},"statueBlueprints":{},"builtStatues":{},"farmCells":{},"farmTasks":{},"saplingTasks":{},"plantedSaplings":{},"cycle":{},"timeOfDay":{:.3},"colonists":{},"refugeX":{:.1},"refugeY":{:.1},"camX":{:.1},"camY":{:.1},"zoom":{:.2},"leader":{},"focusTree":{},"selected":{},"selectedFarm":{},"selectedBench":{},"selectedObject":{},"luaLogs":[{}],"luaError":{}}}"#,
         world.seed,
+        world.biome_guide,
         cname,
         biome_name,
         camera_biome,
@@ -234,6 +387,7 @@ pub fn build_hud_json(world: &World, lua: &LuaVm) -> String {
         map_size_label,
         world.grid_w,
         world.grid_h,
+        water_tiles,
         world.wood,
         world.wood_oak,
         world.wood_pine,
@@ -241,16 +395,21 @@ pub fn build_hud_json(world: &World, lua: &LuaVm) -> String {
         world.wood_palm,
         world.sticks,
         world.stone,
+        world.coal,
         world.food,
         world.potatoes,
         world.carrots,
         world.potato_seeds,
         world.carrot_seeds,
+        world.tree_saplings,
         world.planks,
+        world.stone_bricks,
         world.cups,
         world.buckets,
         world.crafted_doors,
         world.barrels,
+        world.crafted_furnaces,
+        world.crafted_statues,
         world.loose_items_count,
         world.stored_items_count,
         world.storage_cells_count,
@@ -265,8 +424,16 @@ pub fn build_hud_json(world: &World, lua: &LuaVm) -> String {
         world.built_floors_count,
         world.bench_blueprints_count,
         world.built_benches_count,
+        world.mason_bench_blueprints_count,
+        world.built_mason_benches_count,
+        world.furnace_blueprints_count,
+        world.built_furnaces_count,
+        world.statue_blueprints_count,
+        world.built_statues_count,
         world.farm_cells_count,
         world.farm_tasks_count,
+        world.sapling_tasks_count,
+        world.planted_saplings_count,
         world.cycle,
         world.time_of_day,
         world.colonists.len(),
@@ -280,6 +447,7 @@ pub fn build_hud_json(world: &World, lua: &LuaVm) -> String {
         sel_json,
         sel_farm_json,
         sel_bench_json,
+        sel_object_json,
         logs,
         lua_err
     )

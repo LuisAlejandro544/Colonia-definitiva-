@@ -5,7 +5,10 @@
 use crate::pixel_art::{
     generate_colonist_frame, rgba, ColonistAnim, ColonistAppearance, PixelAtlas, Sprite, ToolKind,
 };
-use crate::world::{CropKind, FloorState, TileBiome, TileKind, WallState, World, TILE_SIZE};
+use crate::world::{
+    BenchKind, CropKind, FloorState, StructureState, TileBiome, TileKind, WallState, World,
+    TILE_SIZE,
+};
 
 fn blit_into(dst: &mut [u8], dst_w: usize, dst_h: usize, sp: &Sprite, dx: usize, dy: usize) {
     for sy in 0..sp.h {
@@ -79,7 +82,7 @@ fn encode_rgba_png(w: u32, h: u32, rgba_bytes: &[u8]) -> Vec<u8> {
 /// Renderiza una hoja de sprites .PNG completa con todos los diseños 64x64 y 48x48
 pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
     let w = 592usize;
-    let h = 704usize;
+    let h = 848usize;
     let mut buf = vec![0u8; w * h * 4];
     for px in buf.chunks_exact_mut(4) {
         px[0] = 20;
@@ -129,8 +132,8 @@ pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
         blit_into(&mut buf, w, h, &atlas.resources[i], x2, 176);
     }
 
-    // Fila 4: 5 Herramientas 48x48 (Pala, Pico, Espada, Hacha, Azada) + Palos + Maderas de biomas
-    for i in 0..atlas.tools.len() {
+    // Fila 4: Herramientas 48x48 (Pala, Pico, Espada, Hacha, Azada, Cincel) + Palos + Maderas de biomas
+    for i in 0..5.min(atlas.tools.len()) {
         let x = 16 + i * 62;
         draw_box(&mut buf, w, x - 1, 245, 50, 50, cell_border, cell_bg);
         blit_into(&mut buf, w, h, &atlas.tools[i], x, 246);
@@ -150,7 +153,7 @@ pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
         (ColonistAnim::Walk, 0, 1, ToolKind::Axe),
         (ColonistAnim::Walk, 2, 1, ToolKind::Pickaxe),
         (ColonistAnim::Work, 1, 1, ToolKind::Hoe),
-        (ColonistAnim::Work, 2, 1, ToolKind::Axe),
+        (ColonistAnim::Work, 2, 1, ToolKind::Chisel),
         (ColonistAnim::Carry, 0, 0, ToolKind::None),
         (ColonistAnim::Carry, 2, 1, ToolKind::None),
         (ColonistAnim::Swim, 0, 0, ToolKind::None),
@@ -163,7 +166,7 @@ pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
         for (a_idx, &(anim, frame, facing, tool)) in anims.iter().enumerate() {
             let x = 16 + a_idx * 56;
             draw_box(&mut buf, w, x - 1, y - 1, 50, 50, cell_border, cell_bg);
-            let carry = ((c_idx * 3 + a_idx) % 21) as u8;
+            let carry = ((c_idx * 3 + a_idx) % 27) as u8;
             let sp = generate_colonist_frame(&app, anim, frame, facing, carry, tool);
             blit_into(&mut buf, w, h, &sp, x, y);
         }
@@ -220,7 +223,62 @@ pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
         blit_into(&mut buf, w, h, sp, x, 628);
     }
 
+    // Fila 10: Cantería y carbón (Mesa de Cantero, Horno, Estatua 64x64 + Carbón, Mena Carbón, Cincel, Ladrillos 48x48)
+    let mason_structs = [
+        &atlas.mason_bench[1],
+        &atlas.furnace[1],
+        &atlas.statue[1],
+    ];
+    for (mi, sp) in mason_structs.iter().enumerate() {
+        let x = 16 + mi * 72;
+        draw_box(&mut buf, w, x - 1, 695, 66, 66, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, sp, x, 696);
+    }
+    let mason_items = [
+        &atlas.ores[0],
+        &atlas.coal_item,
+        &atlas.tools[5],
+        &atlas.stone_brick_item,
+        &atlas.furnace_item,
+    ];
+    for (ii, sp) in mason_items.iter().enumerate() {
+        let x = 246 + ii * 64;
+        draw_box(&mut buf, w, x - 1, 703, 50, 50, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, sp, x, 704);
+    }
+
+    // Fila 11: Reforestación (Brote 48x48 + 3 etapas de crecimiento Pequeño -> Mediano -> Grande para Roble y Pino)
+    draw_box(&mut buf, w, 15, 779, 50, 50, cell_border, cell_bg);
+    blit_into(&mut buf, w, h, &atlas.tree_sapling_item, 16, 780);
+    let tree_stages = [
+        &atlas.trees_small[0],
+        &atlas.trees_medium[0],
+        &atlas.trees[0],
+        &atlas.trees_small[1],
+        &atlas.trees_medium[1],
+        &atlas.trees[1],
+    ];
+    for (ti, sp) in tree_stages.iter().enumerate() {
+        let x = 84 + ti * 72;
+        draw_box(&mut buf, w, x - 1, 771, 66, 66, cell_border, cell_bg);
+        blit_into(&mut buf, w, h, sp, x, 772);
+    }
+
     encode_rgba_png(w as u32, h as u32, &buf)
+}
+
+/// Genera una vista previa .PNG rápida para una combinación (semilla, tamaño, guía de terreno)
+/// antes de fundar la colonia.
+pub fn preview_world_map_png(seed: u64, size_code: u8, biome_guide: u8) -> Vec<u8> {
+    let preview_world = World::new_with_guided_config(
+        seed,
+        size_code,
+        biome_guide,
+        "Vista Previa".to_string(),
+        64,
+        64,
+    );
+    export_world_map_png(&preview_world)
 }
 
 /// Renderiza una vista cenital .PNG de la semilla y tamaño actual del mundo
@@ -266,6 +324,12 @@ pub fn export_world_map_png(world: &World) -> Vec<u8> {
                     CropKind::Potato => rgba(132, 178, 72, 255),
                     CropKind::Carrot => rgba(224, 134, 52, 255),
                 };
+            } else if world
+                .sapling_plots
+                .get(idx_cell)
+                .map_or(false, |s| s.active)
+            {
+                col = rgba(102, 184, 86, 255);
             }
             match world.walls[idx_cell].state {
                 WallState::WoodBlueprint | WallState::DoorBlueprint => col = rgba(126, 178, 214, 255),
@@ -273,8 +337,21 @@ pub fn export_world_map_png(world: &World) -> Vec<u8> {
                 WallState::WoodDoor => col = rgba(210, 154, 78, 255),
                 WallState::None => {}
             }
-            if world.benches.iter().any(|b| b.gx == gx && b.gy == gy) {
-                col = rgba(235, 198, 112, 255);
+            if let Some(sc) = world.structures.get(idx_cell) {
+                match sc.state {
+                    StructureState::FurnaceBlueprint | StructureState::StatueBlueprint => {
+                        col = rgba(140, 186, 218, 255);
+                    }
+                    StructureState::Furnace => col = rgba(224, 108, 48, 255),
+                    StructureState::Statue => col = rgba(218, 222, 228, 255),
+                    StructureState::None => {}
+                }
+            }
+            if let Some(b) = world.benches.iter().find(|b| b.gx == gx && b.gy == gy) {
+                col = match b.kind {
+                    BenchKind::Carpenter => rgba(235, 198, 112, 255),
+                    BenchKind::Mason => rgba(182, 192, 206, 255),
+                };
             }
             for py in 0..scale {
                 for px in 0..scale {
@@ -316,5 +393,9 @@ mod tests {
         let bytes = export_atlas_png(9001, &atlas);
         assert!(bytes.len() > 256);
         assert_eq!(&bytes[..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
+
+        let preview = preview_world_map_png(9001, 0, 2);
+        assert!(preview.len() > 128);
+        assert_eq!(&preview[..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
     }
 }

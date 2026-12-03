@@ -32,18 +32,18 @@ pub fn generate_earth_tile_64(seed: u64, variant: u8) -> Sprite {
                     }
                 }
                 1 => {
-                    if n1 > 0.50 {
-                        if n2 > 0.56 {
-                            rgba(94, 130, 66, 255)
-                        } else {
-                            rgba(68, 98, 52, 255)
-                        }
-                    } else if n2 > 0.54 {
-                        rgba(112, 84, 58, 255)
-                    } else if n2 > 0.35 {
-                        rgba(88, 64, 45, 255)
+                    // Musgo forestal orgánico sin cortes horizontales oscuros entre losetas vecinas
+                    let blend = n1 * 0.54 + n2 * 0.46 + (grit - 0.5) * 0.14;
+                    if blend > 0.68 {
+                        rgba(108, 142, 70, 255)
+                    } else if blend > 0.50 {
+                        rgba(84, 118, 58, 255)
+                    } else if blend > 0.34 {
+                        rgba(66, 98, 48, 255)
+                    } else if n1 < 0.32 && n2 < 0.48 {
+                        rgba(96, 76, 52, 255)
                     } else {
-                        rgba(68, 49, 34, 255)
+                        rgba(56, 84, 43, 255)
                     }
                 }
                 2 => {
@@ -93,10 +93,10 @@ pub fn generate_earth_tile_64(seed: u64, variant: u8) -> Sprite {
                     }
                 }
                 1 => {
-                    if grit > 0.945 {
-                        c = rgba(136, 124, 108, 255);
-                    } else if grit < 0.05 {
-                        c = rgba(50, 36, 26, 255);
+                    if grit > 0.968 {
+                        c = rgba(126, 144, 82, 255);
+                    } else if grit < 0.035 {
+                        c = rgba(68, 54, 38, 255);
                     }
                 }
                 2 => {
@@ -322,6 +322,79 @@ pub fn generate_tree_64(seed: u64, species: u8) -> Sprite {
     }
 
     sp.apply_outline(rgba(18, 22, 20, 220));
+    sp
+}
+
+/// Genera sprites 64x64 de árbol plantado según etapa de crecimiento:
+/// `stage = 0` (Pequeño/brote), `stage = 1` (Mediano/joven), `stage >= 2` (Grande/maduro).
+pub fn generate_tree_stage_64(seed: u64, species: u8, stage: u8) -> Sprite {
+    if stage >= 2 {
+        return generate_tree_64(seed, species);
+    }
+    let mut sp = Sprite::new(64, 64);
+    let leaf_dark = match species % 4 {
+        1 => rgba(32, 68, 54, 255),
+        2 => rgba(58, 92, 74, 255),
+        3 => rgba(54, 102, 58, 255),
+        _ => rgba(46, 86, 52, 255),
+    };
+    let leaf_mid = match species % 4 {
+        1 => rgba(52, 102, 76, 255),
+        2 => rgba(84, 128, 100, 255),
+        3 => rgba(88, 146, 74, 255),
+        _ => rgba(76, 126, 68, 255),
+    };
+    let leaf_hi = match species % 4 {
+        1 => rgba(88, 144, 102, 255),
+        2 => rgba(124, 170, 126, 255),
+        3 => rgba(132, 188, 94, 255),
+        _ => rgba(118, 176, 92, 255),
+    };
+
+    if stage == 0 {
+        // Etapa 0: Brote pequeño recién plantado en montículo de tierra removida
+        sp.fill_ellipse(32.0, 54.0, 9.5, 3.6, rgba(66, 46, 30, 255));
+        sp.fill_ellipse(31.5, 53.2, 6.5, 2.2, rgba(94, 66, 44, 255));
+        sp.fill_capsule(32.0, 53.0, 32.0, 39.0, 1.4, rgba(102, 72, 46, 255));
+        sp.fill_ellipse(27.0, 41.0, 4.5, 2.8, leaf_mid);
+        sp.fill_ellipse(37.0, 40.0, 4.5, 2.8, leaf_dark);
+        sp.fill_ellipse(32.0, 35.5, 5.2, 3.8, leaf_mid);
+        sp.fill_ellipse(31.0, 34.0, 2.8, 2.0, leaf_hi);
+    } else {
+        // Etapa 1: Árbol mediano en pleno desarrollo por especie
+        sp.fill_ellipse(32.0, 55.0, 13.0, 4.5, rgba(16, 20, 18, 85));
+        let trunk_col = if species % 4 == 2 {
+            rgba(136, 128, 114, 255)
+        } else {
+            rgba(92, 64, 42, 255)
+        };
+        sp.fill_capsule(32.0, 55.0, 32.0, 34.0, 2.4, trunk_col);
+        match species % 4 {
+            1 => {
+                for tier in 0..3 {
+                    let y = 44.0 - tier as f32 * 7.5;
+                    let w = 12.5 - tier as f32 * 2.8;
+                    sp.fill_ellipse(32.0, y + 1.5, w, 4.2, leaf_dark);
+                    sp.fill_ellipse(32.0, y, w - 1.2, 3.6, leaf_mid);
+                    sp.fill_ellipse(30.5, y - 1.0, w * 0.5, 2.0, leaf_hi);
+                }
+            }
+            3 => {
+                for &(dx, dy) in &[(-11.0, 4.0), (11.0, 4.0), (-8.0, -5.0), (8.0, -5.0)] {
+                    sp.fill_capsule(32.0, 33.0, 32.0 + dx, 33.0 + dy, 2.0, leaf_mid);
+                    sp.fill_capsule(32.0, 32.0, 32.0 + dx * 0.75, 32.0 + dy * 0.75, 1.1, leaf_hi);
+                }
+            }
+            _ => {
+                sp.fill_ellipse(25.5, 34.0, 8.5, 6.5, leaf_dark);
+                sp.fill_ellipse(38.5, 34.5, 8.0, 6.0, leaf_dark);
+                sp.fill_ellipse(32.0, 28.5, 11.0, 8.5, leaf_mid);
+                sp.fill_ellipse(30.0, 26.0, 6.5, 4.5, leaf_hi);
+            }
+        }
+    }
+
+    sp.apply_outline(rgba(18, 22, 20, 215));
     sp
 }
 

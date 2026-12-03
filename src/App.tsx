@@ -17,7 +17,12 @@ import { LuaEditorModal } from './components/LuaEditorModal';
 import { PauseModal } from './components/PauseModal';
 import { TitleScreen } from './components/TitleScreen';
 import { gameAudio } from './engine/audio';
-import { CropKindCode, MapSizeCode, ZoneBrushMode } from './engine/gameState';
+import {
+  BiomeGuideCode,
+  CropKindCode,
+  MapSizeCode,
+  ZoneBrushMode,
+} from './engine/gameState';
 import { useCanvasControls } from './hooks/useCanvasControls';
 import { useColonyEngine } from './hooks/useColonyEngine';
 import { ActiveModalKind, useGameLoop } from './hooks/useGameLoop';
@@ -29,6 +34,12 @@ export default function App() {
   const [zoneBrush, setZoneBrush] = useState<ZoneBrushMode>('inspect');
   const [selectedCrop, setSelectedCrop] = useState<CropKindCode>(0);
   const [activeModal, setActiveModal] = useState<ActiveModalKind>('none');
+  const [showDpad, setShowDpad] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return !window.matchMedia('(pointer: coarse)').matches;
+    }
+    return true;
+  });
 
   const {
     screen,
@@ -46,6 +57,7 @@ export default function App() {
     setHud,
     syncHudNow,
     setupColonyWorld,
+    getWorldPreviewPng,
     canvasRef,
     ctx2dRef,
     webgpuRef,
@@ -59,10 +71,12 @@ export default function App() {
   } = useColonyEngine();
 
   const {
+    dragSummary,
     clearDrag,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
+    handlePointerCancel,
     handleWheel,
   } = useCanvasControls({
     engineRef,
@@ -73,6 +87,8 @@ export default function App() {
     activeModal,
     zoneBrush,
     selectedCrop,
+    gridW: hud.gridW,
+    gridH: hud.gridH,
     syncHudNow,
   });
 
@@ -98,12 +114,17 @@ export default function App() {
   });
 
   const launchNewColony = useCallback(
-    (colonyName: string, sizeCode: MapSizeCode) => {
+    (
+      colonyName: string,
+      sizeCode: MapSizeCode,
+      biomeGuide: BiomeGuideCode = 0,
+      customSeed?: number
+    ) => {
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
       clearKeys();
-      setupColonyWorld(colonyName, sizeCode);
+      setupColonyWorld(colonyName, sizeCode, biomeGuide, customSeed);
       gameAudio.playStart();
       setZoneBrush('inspect');
       setActiveModal('none');
@@ -137,8 +158,10 @@ export default function App() {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        onContextMenu={(e) => e.preventDefault()}
         onWheel={handleWheel}
-        className={`w-full h-full block pixel-canvas ${
+        className={`w-full h-full block pixel-canvas touch-none ${
           zoneBrush === 'inspect' ? 'cursor-grab active:cursor-grabbing' : 'cursor-cell'
         }`}
       />
@@ -176,8 +199,10 @@ export default function App() {
           hud={hud}
           speed={speed}
           muted={muted}
+          showDpad={showDpad}
           zoneBrush={zoneBrush}
           selectedCrop={selectedCrop}
+          dragSummary={dragSummary}
           onChangeZoneBrush={(m) => {
             gameAudio.playClick();
             setZoneBrush(m);
@@ -280,6 +305,11 @@ export default function App() {
           wood={hud.wood}
           stone={hud.stone}
           food={hud.food}
+          showDpad={showDpad}
+          onToggleDpad={() => {
+            gameAudio.playClick();
+            setShowDpad((v) => !v);
+          }}
           onResume={() => {
             gameAudio.playClick();
             setScreen('playing');
@@ -302,6 +332,7 @@ export default function App() {
       {activeModal === 'setup' && (
         <ColonySetupModal
           initialSize={hud.mapSizeCode}
+          getPreviewPng={getWorldPreviewPng}
           onConfirm={launchNewColony}
           onCancel={() => setActiveModal('none')}
         />

@@ -1,6 +1,6 @@
-// pixel_art/items.rs — Sprites 48x48 de herramientas, recursos, menas y cultivos 64x64.
-// Define `ToolKind`, los 4 tipos de madera de bioma, Palos, las 5 herramientas equipables,
-// menas de roca minables, tierra labrada y etapas de crecimiento de Papas y Zanahorias.
+// pixel_art/items.rs — Sprites 48x48 de herramientas, recursos, menas, cantería y cultivos 64x64.
+// Define `ToolKind` (incluyendo Cincel de masón), los 4 tipos de madera de bioma, Palos, Carbón,
+// ladrillos/horno/estatua, brote de árbol, herramientas equipables, menas minables y cultivos.
 
 use crate::noise::{hash2d_f32, Rng};
 
@@ -15,10 +15,11 @@ pub enum ToolKind {
     Sword = 3,   // Espada
     Axe = 4,     // Hacha
     Hoe = 5,     // Azada
+    Chisel = 6,  // Cincel de masón
 }
 
 impl ToolKind {
-    /// Convierte un código numérico (0..=5) al tipo de herramienta correspondiente.
+    /// Convierte un código numérico (0..=6) al tipo de herramienta correspondiente.
     pub fn from_u8(v: u8) -> Self {
         match v {
             1 => ToolKind::Shovel,
@@ -26,6 +27,7 @@ impl ToolKind {
             3 => ToolKind::Sword,
             4 => ToolKind::Axe,
             5 => ToolKind::Hoe,
+            6 => ToolKind::Chisel,
             _ => ToolKind::None,
         }
     }
@@ -39,6 +41,7 @@ impl ToolKind {
             ToolKind::Sword => "Espada",
             ToolKind::Axe => "Hacha",
             ToolKind::Hoe => "Azada",
+            ToolKind::Chisel => "Cincel",
         }
     }
 }
@@ -239,13 +242,23 @@ pub fn generate_tool_48(kind: ToolKind) -> Sprite {
             sp.fill_rect(32, 20, 4, 5, steel_hi);
             sp.fill_rect(29, 15, 3, 3, steel_dark);
         }
+        ToolKind::Chisel => {
+            // Mango corto de madera torneada + virola metálica + hoja biselada de cincel de cantero
+            sp.fill_capsule(12.0, 36.0, 22.0, 26.0, 2.1, wood);
+            sp.fill_capsule(13.0, 35.0, 21.0, 27.0, 0.9, wood_hi);
+            sp.fill_ellipse(11.5, 36.5, 2.3, 2.0, gold);
+            sp.fill_capsule(21.0, 27.0, 24.0, 24.0, 2.2, steel_dark);
+            sp.fill_capsule(24.0, 24.0, 35.0, 13.0, 1.8, steel);
+            sp.fill_capsule(25.0, 23.0, 36.0, 12.0, 0.9, steel_hi);
+            sp.fill_rect(33, 11, 4, 3, steel_hi);
+        }
     }
 
     sp.apply_outline(rgba(18, 20, 22, 230));
     sp
 }
 
-/// Genera 3 variantes de Menas de Roca minables en 48x48 (Carbón, Férrica, Cuarzo).
+/// Genera 3 variantes de Menas de Roca minables en 48x48 (0=Carbón mineral, 1=Férrica, 2=Cuarzo).
 pub fn generate_ore_vein_48(seed: u64, variant: u8) -> Sprite {
     let mut sp = Sprite::new(48, 48);
     let oseed = seed.wrapping_add(variant as u64 * 5113);
@@ -255,11 +268,11 @@ pub fn generate_ore_vein_48(seed: u64, variant: u8) -> Sprite {
 
     let (rock_dark, rock_mid, rock_hi, ore_dark, ore_bright) = match variant % 3 {
         0 => (
-            rgba(56, 60, 66, 255),
-            rgba(88, 94, 100, 255),
-            rgba(128, 136, 142, 255),
-            rgba(26, 28, 34, 255),
-            rgba(182, 194, 206, 255),
+            rgba(48, 52, 58, 255),
+            rgba(78, 84, 90, 255),
+            rgba(118, 126, 134, 255),
+            rgba(16, 18, 22, 255),
+            rgba(104, 118, 138, 255),
         ),
         1 => (
             rgba(68, 62, 62, 255),
@@ -284,11 +297,13 @@ pub fn generate_ore_vein_48(seed: u64, variant: u8) -> Sprite {
     sp.fill_ellipse(22.0, 21.0, 6.0, 5.0, rock_hi);
     sp.fill_ellipse(29.0, 27.0, 4.0, 3.2, rock_hi);
 
-    for _ in 0..8 {
-        let vx = rng.range_i32(14, 33);
-        let vy = rng.range_i32(19, 36);
-        sp.fill_rect(vx, vy, 3, 2, ore_dark);
-        sp.set(vx, vy, ore_bright);
+    let vein_count = if variant % 3 == 0 { 11 } else { 8 };
+    for _ in 0..vein_count {
+        let vx = rng.range_i32(13, 34);
+        let vy = rng.range_i32(18, 36);
+        let vw = if variant % 3 == 0 { 4 } else { 3 };
+        sp.fill_rect(vx, vy, vw, 3, ore_dark);
+        sp.set(vx + 1, vy, ore_bright);
         if rng.next_f32() > 0.45 {
             sp.set(vx + 1, vy + 1, ore_bright);
         }
@@ -598,5 +613,128 @@ pub fn generate_wooden_barrel_48() -> Sprite {
     sp.fill_rect(17, 32, 6, 1, iron_hi);
 
     sp.apply_outline(rgba(18, 20, 22, 225));
+    sp
+}
+
+/// Genera sprite 48x48 de trozos de Carbón mineral extraídos de vetas oscuras.
+pub fn generate_coal_48() -> Sprite {
+    let mut sp = Sprite::new(48, 48);
+    sp.fill_ellipse(24.0, 39.5, 12.0, 4.0, rgba(14, 18, 18, 95));
+
+    let coal_deep = rgba(22, 24, 30, 255);
+    let coal_mid = rgba(44, 48, 56, 255);
+    let coal_hi = rgba(96, 108, 126, 255);
+    let ember = rgba(194, 112, 58, 255);
+
+    sp.fill_ellipse(19.0, 33.0, 7.2, 5.4, coal_deep);
+    sp.fill_ellipse(29.0, 34.0, 6.5, 4.8, coal_deep);
+    sp.fill_ellipse(24.0, 27.0, 6.8, 5.2, coal_mid);
+    sp.fill_ellipse(18.0, 31.5, 3.6, 2.5, coal_mid);
+    sp.fill_ellipse(23.0, 25.0, 3.2, 2.2, coal_hi);
+    sp.fill_rect(28, 31, 2, 2, coal_hi);
+    sp.set(20, 33, ember);
+    sp.set(27, 28, coal_hi);
+
+    sp.apply_outline(rgba(12, 14, 16, 235));
+    sp
+}
+
+/// Genera sprite 48x48 de pila de Ladrillos de piedra tallada por el masón.
+pub fn generate_stone_brick_48() -> Sprite {
+    let mut sp = Sprite::new(48, 48);
+    sp.fill_ellipse(24.0, 39.5, 13.0, 4.0, rgba(14, 18, 18, 95));
+
+    let stone_dark = rgba(76, 84, 92, 255);
+    let stone_mid = rgba(124, 134, 142, 255);
+    let stone_hi = rgba(168, 178, 186, 255);
+
+    // Fila inferior (2 ladrillos)
+    sp.fill_rect(11, 31, 13, 6, stone_dark);
+    sp.fill_rect(12, 32, 11, 3, stone_mid);
+    sp.fill_rect(12, 32, 11, 1, stone_hi);
+    sp.fill_rect(25, 31, 12, 6, stone_dark);
+    sp.fill_rect(26, 32, 10, 3, stone_mid);
+    sp.fill_rect(26, 32, 10, 1, stone_hi);
+
+    // Fila media (1 ladrillo centrado + medio)
+    sp.fill_rect(15, 25, 18, 6, stone_dark);
+    sp.fill_rect(16, 26, 16, 3, stone_mid);
+    sp.fill_rect(16, 26, 16, 1, stone_hi);
+
+    // Ladrillo superior
+    sp.fill_rect(18, 19, 13, 6, stone_dark);
+    sp.fill_rect(19, 20, 11, 3, stone_hi);
+
+    sp.apply_outline(rgba(18, 20, 22, 230));
+    sp
+}
+
+/// Genera sprite 48x48 de módulo de Horno de piedra portátil listo para instalar.
+pub fn generate_furnace_item_48() -> Sprite {
+    let mut sp = Sprite::new(48, 48);
+    sp.fill_ellipse(24.0, 40.0, 11.5, 3.8, rgba(14, 18, 18, 95));
+
+    let stone_dark = rgba(72, 76, 82, 255);
+    let stone_mid = rgba(116, 122, 128, 255);
+    let stone_hi = rgba(154, 162, 168, 255);
+    let flame = rgba(236, 118, 44, 255);
+    let ember = rgba(252, 204, 92, 255);
+
+    sp.fill_rect(19, 13, 10, 8, stone_dark);
+    sp.fill_rect(20, 14, 8, 6, stone_mid);
+    sp.fill_rect(13, 20, 22, 18, stone_dark);
+    sp.fill_rect(15, 22, 18, 14, stone_mid);
+    sp.fill_rect(15, 21, 18, 2, stone_hi);
+    // Boca arqueada con ascua encendida
+    sp.fill_rect(19, 27, 10, 9, rgba(32, 26, 24, 255));
+    sp.fill_ellipse(24.0, 32.0, 3.5, 3.2, flame);
+    sp.fill_ellipse(24.0, 33.0, 2.0, 1.8, ember);
+
+    sp.apply_outline(rgba(18, 20, 22, 230));
+    sp
+}
+
+/// Genera sprite 48x48 de Estatua de piedra tallada portátil lista para emplazar.
+pub fn generate_statue_item_48() -> Sprite {
+    let mut sp = Sprite::new(48, 48);
+    sp.fill_ellipse(24.0, 40.0, 10.5, 3.6, rgba(14, 18, 18, 95));
+
+    let stone_dark = rgba(86, 94, 100, 255);
+    let stone_mid = rgba(138, 148, 156, 255);
+    let stone_hi = rgba(188, 198, 204, 255);
+    let gold = rgba(226, 184, 84, 255);
+
+    sp.fill_rect(15, 33, 18, 5, stone_dark);
+    sp.fill_rect(16, 33, 16, 2, stone_mid);
+    sp.fill_rect(18, 22, 12, 11, stone_mid);
+    sp.fill_rect(19, 23, 5, 9, stone_hi);
+    sp.fill_ellipse(24.0, 17.5, 4.5, 4.5, stone_hi);
+    sp.fill_rect(21, 13, 6, 2, gold);
+
+    sp.apply_outline(rgba(18, 20, 22, 230));
+    sp
+}
+
+/// Genera sprite 48x48 de Brote de árbol joven con cepellón de tierra para plantar.
+pub fn generate_tree_sapling_48() -> Sprite {
+    let mut sp = Sprite::new(48, 48);
+    sp.fill_ellipse(24.0, 39.5, 10.0, 3.4, rgba(14, 18, 18, 85));
+
+    // Cepellón húmedo de raíces
+    sp.fill_ellipse(24.0, 35.0, 7.5, 4.2, rgba(84, 56, 36, 255));
+    sp.fill_ellipse(23.0, 33.5, 5.5, 2.5, rgba(114, 78, 50, 255));
+    // Tallo leñoso tierno
+    sp.fill_capsule(24.0, 34.0, 24.0, 19.0, 1.4, rgba(108, 74, 44, 255));
+    sp.fill_capsule(24.0, 25.0, 18.0, 20.0, 1.0, rgba(96, 68, 40, 255));
+    sp.fill_capsule(24.0, 23.0, 30.0, 18.0, 1.0, rgba(96, 68, 40, 255));
+    // Hojas frescas del brote
+    sp.fill_ellipse(17.0, 19.0, 4.5, 3.2, rgba(72, 132, 58, 255));
+    sp.fill_ellipse(16.5, 18.0, 2.5, 1.8, rgba(124, 184, 84, 255));
+    sp.fill_ellipse(30.5, 17.5, 4.5, 3.2, rgba(64, 122, 54, 255));
+    sp.fill_ellipse(30.0, 16.5, 2.5, 1.8, rgba(118, 178, 80, 255));
+    sp.fill_ellipse(24.0, 15.0, 4.2, 3.4, rgba(92, 154, 68, 255));
+    sp.fill_ellipse(23.5, 14.0, 2.2, 1.8, rgba(144, 204, 96, 255));
+
+    sp.apply_outline(rgba(18, 22, 20, 225));
     sp
 }

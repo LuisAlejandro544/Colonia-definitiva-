@@ -13,8 +13,16 @@ use wasm_bindgen::prelude::*;
 
 use crate::hud_snapshot::build_hud_json;
 use crate::lua_vm::{LuaVm, DEFAULT_COLONY_LUA};
-use crate::png_export::{export_atlas_png, export_world_map_png};
-use crate::world::{CropKind, World, TILE_SIZE};
+use crate::png_export::{export_atlas_png, export_world_map_png, preview_world_map_png};
+use crate::world::{
+    CropKind, DragPreviewState, FloorState, StructureState, WallState, World, TILE_SIZE,
+};
+
+/// Genera una previsualización PNG rápida del mundo sin instanciar aún la partida.
+#[wasm_bindgen]
+pub fn preview_world_png(seed: u32, size_code: u8, biome_guide: u8) -> Vec<u8> {
+    preview_world_map_png(seed as u64, size_code, biome_guide)
+}
 
 /// Fachada pública del motor compilado a WebAssembly e invocada desde React.
 #[wasm_bindgen]
@@ -47,10 +55,30 @@ impl ColonyEngine {
 
     /// Crea una nueva colonia con nombre, tamaño de mapa (0..=3) y semilla aleatoria.
     pub fn setup_colony(&mut self, seed: u32, size_code: u8, colony_name: &str) {
-        self.world
-            .regenerate_with_config(seed as u64, size_code, colony_name.to_string());
+        self.setup_colony_guided(seed, size_code, 0, colony_name);
+    }
+
+    /// Crea una nueva colonia permitiendo una guía opcional de bioma/terreno (0=Auto, 1..=6).
+    pub fn setup_colony_guided(
+        &mut self,
+        seed: u32,
+        size_code: u8,
+        biome_guide: u8,
+        colony_name: &str,
+    ) {
+        self.world.regenerate_with_guided_config(
+            seed as u64,
+            size_code,
+            biome_guide,
+            colony_name.to_string(),
+        );
         self.lua.call_init(&mut self.world);
         self.lua.call_tick(&mut self.world, 0.016, 0);
+    }
+
+    /// Genera una miniatura .PNG para la pantalla de creación de partida.
+    pub fn export_preview_png(&self, seed: u32, size_code: u8, biome_guide: u8) -> Vec<u8> {
+        preview_world_map_png(seed as u64, size_code, biome_guide)
     }
 
     /// Regenera el mundo manteniendo tamaño y nombre de colonia con nueva semilla.
@@ -106,6 +134,90 @@ impl ColonyEngine {
         let wx = self.world.cam_x + (sx - self.world.fb_w as f32 * 0.5) / zoom;
         let wy = self.world.cam_y + (sy - self.world.fb_h as f32 * 0.5) / zoom;
         (wx, wy)
+    }
+
+    /// Devuelve el índice de loseta X bajo las coordenadas de pantalla.
+    pub fn screen_to_tile_x(&self, sx: f32, sy: f32) -> i32 {
+        let (wx, _) = self.screen_to_world(sx, sy);
+        ((wx / TILE_SIZE as f32).floor() as i32).clamp(0, self.world.grid_w as i32 - 1)
+    }
+
+    /// Devuelve el índice de loseta Y bajo las coordenadas de pantalla.
+    pub fn screen_to_tile_y(&self, sx: f32, sy: f32) -> i32 {
+        let (_, wy) = self.screen_to_world(sx, sy);
+        ((wy / TILE_SIZE as f32).floor() as i32).clamp(0, self.world.grid_h as i32 - 1)
+    }
+
+    /// Actualiza o cancela la previsualización de arrastre estilo RimWorld en el motor.
+    pub fn set_drag_preview(
+        &mut self,
+        active: bool,
+        tool_code: u8,
+        x0: i32,
+        y0: i32,
+        x1: i32,
+        y1: i32,
+    ) {
+        if !active || tool_code == 0 {
+            self.world.drag_preview = DragPreviewState::default();
+            return;
+        }
+        let max_x = self.world.grid_w.saturating_sub(1) as i32;
+        let max_y = self.world.grid_h.saturating_sub(1) as i32;
+        self.world.drag_preview = DragPreviewState {
+            active: true,
+            tool_code,
+            start_gx: x0.clamp(0, max_x) as usize,
+            start_gy: y0.clamp(0, max_y) as usize,
+            end_gx: x1.clamp(0, max_x) as usize,
+            end_gy: y1.clamp(0, max_y) as usize,
+        };
+    }
+
+    /// Ejecuta la construcción/designación al soltar el arrastre (línea ortogonal, caja o loseta única).
+    pub fn commit_drag_brush(
+        &mut self,
+        tool_code: u8,
+        x0: i32,
+        y0: i32,
+        x1: i32,
+        y1: i32,
+        crop_code: u8,
+    ) -> bool {
+        self.world.drag_preview = DragPreviewState::default();
+        let max_x = self.world.grid_w.saturating_sub(1) as i32;
+        let max_y = self.world.grid_h.saturating_sub(1) as i32;
+        let ux0 = x0.clamp(0, max_x) as usize;
+        let uy0 = y0.clamp(0, max_y) as usize;
+        let ux1 = x1.clamp(0, max_x) as usize;
+        let uy1 = y1.clamp(0, max_y) as usize;
+        match tool_code {
+            6 | 7 => self.world.apply_brush_line_tiles(tool_code, ux0, uy0, ux1, uy1),
+            1..=5 | 8 | 13 | 14 => self
+                .world
+                .apply_brush_rect_tiles(tool_code, ux0, uy0, ux1, uy1, crop_code),
+            9 => {
+                if let Some(bid) = self.world.set_carpenter_bench_tile(ux1, uy1) {
+                    self.clear_selection();
+                    self.world.selected_bench_id = Some(bid);
+                    true
+                } else {
+                    false
+                }
+            }
+            10 => {
+                if let Some(bid) = self.world.set_mason_bench_tile(ux1, uy1) {
+                    self.clear_selection();
+                    self.world.selected_bench_id = Some(bid);
+                    true
+                } else {
+                    false
+                }
+            }
+            11 => self.world.set_structure_blueprint_tile(ux1, uy1, false),
+            12 => self.world.set_structure_blueprint_tile(ux1, uy1, true),
+            _ => false,
+        }
     }
 
     /// Marca o elimina una celda de Zona de Almacenamiento bajo la posición en pantalla.
@@ -184,17 +296,62 @@ impl ColonyEngine {
         false
     }
 
-    /// Cambia la receta activa de una Mesa del Carpintero.
+    /// Coloca un plano de Mesa de Cantero bajo la posición en pantalla.
+    pub fn designate_mason_bench_screen(&mut self, sx: f32, sy: f32) -> bool {
+        let (wx, wy) = self.screen_to_world(sx, sy);
+        let gx = (wx / TILE_SIZE as f32).floor() as isize;
+        let gy = (wy / TILE_SIZE as f32).floor() as isize;
+        if gx >= 0 && gy >= 0 {
+            if let Some(bid) = self
+                .world
+                .set_mason_bench_tile(gx as usize, gy as usize)
+            {
+                self.world.selected_bench_id = Some(bid);
+                self.world.selected_colonist_id = None;
+                self.world.selected_farm_tile = None;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Coloca un plano de Horno de piedra (`is_statue=false`) o Estatua tallada (`is_statue=true`).
+    pub fn designate_structure_screen(&mut self, sx: f32, sy: f32, is_statue: bool) -> bool {
+        let (wx, wy) = self.screen_to_world(sx, sy);
+        let gx = (wx / TILE_SIZE as f32).floor() as isize;
+        let gy = (wy / TILE_SIZE as f32).floor() as isize;
+        if gx >= 0 && gy >= 0 {
+            self.world
+                .set_structure_blueprint_tile(gx as usize, gy as usize, is_statue)
+        } else {
+            false
+        }
+    }
+
+    /// Marca una parcela de tierra para plantar un brote de árbol (`species >= 4` infiere del bioma).
+    pub fn set_sapling_zone_screen(&mut self, sx: f32, sy: f32, species: u8) -> bool {
+        let (wx, wy) = self.screen_to_world(sx, sy);
+        let gx = (wx / TILE_SIZE as f32).floor() as isize;
+        let gy = (wy / TILE_SIZE as f32).floor() as isize;
+        if gx >= 0 && gy >= 0 {
+            self.world
+                .set_sapling_zone_tile(gx as usize, gy as usize, species)
+        } else {
+            false
+        }
+    }
+
+    /// Cambia la receta activa de una Mesa del Carpintero o Cantero.
     pub fn set_bench_recipe(&mut self, bench_id: u32, recipe_code: u8) -> bool {
         self.world.set_bench_recipe(bench_id, recipe_code)
     }
 
-    /// Añade o resta encargos manuales a una Mesa del Carpintero.
+    /// Añade o resta encargos manuales a una Mesa artesanal.
     pub fn queue_bench_order(&mut self, bench_id: u32, delta: i32) -> bool {
         self.world.queue_bench_order(bench_id, delta)
     }
 
-    /// Alterna fabricación automática continua en una Mesa del Carpintero.
+    /// Alterna fabricación automática continua en una Mesa artesanal.
     pub fn toggle_bench_auto(&mut self, bench_id: u32) -> bool {
         self.world.toggle_bench_auto(bench_id)
     }
@@ -254,16 +411,19 @@ impl ColonyEngine {
         self.world.toggle_focus_auto()
     }
 
-    /// Cierra la selección actual de colono/objeto/cultivo/mesa.
+    /// Cierra la selección actual de colono/objeto/cultivo/mesa/muro/suelo/estructura.
     pub fn clear_selection(&mut self) {
         self.world.selected_colonist_id = None;
         self.world.selected_prop_id = None;
         self.world.selected_item_id = None;
         self.world.selected_farm_tile = None;
         self.world.selected_bench_id = None;
+        self.world.selected_wall_tile = None;
+        self.world.selected_floor_tile = None;
+        self.world.selected_structure_tile = None;
     }
 
-    /// Inspecciona colonos, mesas del carpintero o zonas de cultivo al hacer clic.
+    /// Inspecciona colonos, mesas, objetos del piso, estructuras, muros/puertas, props, cultivos o suelos al hacer clic.
     pub fn click_screen(&mut self, sx: f32, sy: f32) {
         let (wx, wy) = self.screen_to_world(sx, sy);
 
@@ -275,17 +435,12 @@ impl ColonyEngine {
             }
         }
         if let Some((cid, _)) = hit_col {
+            self.clear_selection();
             self.world.selected_colonist_id = Some(cid);
-            self.world.selected_prop_id = None;
-            self.world.selected_item_id = None;
-            self.world.selected_farm_tile = None;
-            self.world.selected_bench_id = None;
             return;
         }
 
-        self.world.selected_colonist_id = None;
-
-        // Verificar si el clic cayó sobre una Mesa del Carpintero
+        // Mesas del Carpintero / Cantero
         let mut hit_bench: Option<(u32, f32)> = None;
         for b in &self.world.benches {
             let d = ((b.x - wx).powi(2) + (b.y - wy).powi(2)).sqrt();
@@ -294,14 +449,12 @@ impl ColonyEngine {
             }
         }
         if let Some((bid, _)) = hit_bench {
+            self.clear_selection();
             self.world.selected_bench_id = Some(bid);
-            self.world.selected_prop_id = None;
-            self.world.selected_item_id = None;
-            self.world.selected_farm_tile = None;
             return;
         }
-        self.world.selected_bench_id = None;
 
+        // Objetos físicos en el piso o almacén
         let mut hit_item: Option<(u32, f32)> = None;
         for it in &self.world.floor_items {
             let d = ((it.x - wx).powi(2) + (it.y - 10.0 - wy).powi(2)).sqrt();
@@ -310,10 +463,34 @@ impl ColonyEngine {
             }
         }
         if let Some((iid, _)) = hit_item {
+            self.clear_selection();
             self.world.selected_item_id = Some(iid);
-            self.world.selected_prop_id = None;
-            self.world.selected_farm_tile = None;
             return;
+        }
+
+        let gx = (wx / TILE_SIZE as f32).floor() as isize;
+        let gy = (wy / TILE_SIZE as f32).floor() as isize;
+        let tile_idx = if gx >= 0
+            && gy >= 0
+            && (gx as usize) < self.world.grid_w
+            && (gy as usize) < self.world.grid_h
+        {
+            Some(gy as usize * self.world.grid_w + gx as usize)
+        } else {
+            None
+        };
+
+        if let Some(idx) = tile_idx {
+            if self.world.structures[idx].state != StructureState::None {
+                self.clear_selection();
+                self.world.selected_structure_tile = Some(idx);
+                return;
+            }
+            if self.world.walls[idx].state != WallState::None {
+                self.clear_selection();
+                self.world.selected_wall_tile = Some(idx);
+                return;
+            }
         }
 
         let mut hit_prop: Option<(u32, f32)> = None;
@@ -324,29 +501,25 @@ impl ColonyEngine {
             }
         }
         if let Some((pid, _)) = hit_prop {
+            self.clear_selection();
             self.world.selected_prop_id = Some(pid);
-            self.world.selected_item_id = None;
-            self.world.selected_farm_tile = None;
             return;
         }
 
-        self.world.selected_prop_id = None;
-        self.world.selected_item_id = None;
-
-        let gx = (wx / TILE_SIZE as f32).floor() as isize;
-        let gy = (wy / TILE_SIZE as f32).floor() as isize;
-        if gx >= 0
-            && gy >= 0
-            && (gx as usize) < self.world.grid_w
-            && (gy as usize) < self.world.grid_h
-        {
-            let idx = gy as usize * self.world.grid_w + gx as usize;
+        if let Some(idx) = tile_idx {
             if self.world.farm_plots[idx].active {
+                self.clear_selection();
                 self.world.selected_farm_tile = Some(idx);
                 return;
             }
+            if self.world.floors[idx].state != FloorState::None {
+                self.clear_selection();
+                self.world.selected_floor_tile = Some(idx);
+                return;
+            }
         }
-        self.world.selected_farm_tile = None;
+
+        self.clear_selection();
     }
 
     /// Selecciona un colono por su ID y centra la cámara en su posición actual.

@@ -1,6 +1,6 @@
 // PauseModal.tsx — Menú de pausa del motor con información de la colonia y nueva fundación.
 
-import { Home, Image as ImageIcon, Play, RefreshCw } from 'lucide-react';
+import { Gamepad2, Home, Image as ImageIcon, Play, RefreshCw } from 'lucide-react';
 
 interface PauseModalProps {
   colonyName: string;
@@ -10,6 +10,8 @@ interface PauseModalProps {
   wood: number;
   stone: number;
   food: number;
+  showDpad: boolean;
+  onToggleDpad: () => void;
   onResume: () => void;
   onNewColony: () => void;
   onOpenAtlas: () => void;
@@ -24,6 +26,8 @@ export function PauseModal({
   wood,
   stone,
   food,
+  showDpad,
+  onToggleDpad,
   onResume,
   onNewColony,
   onOpenAtlas,
@@ -36,7 +40,7 @@ export function PauseModal({
       aria-modal="true"
       aria-label="Juego en pausa"
     >
-      <div className="engine-panel rounded-xl w-full max-w-sm p-5 flex flex-col gap-4">
+      <div className="engine-panel rounded-xl w-full max-w-sm p-5 flex flex-col gap-4 max-h-[92dvh] overflow-y-auto">
         <div className="flex flex-col border-b border-[#34403b] pb-3 gap-0.5">
           <div className="flex items-baseline justify-between">
             <h2 className="font-display text-xl font-bold text-[#f0eadb]">{colonyName}</h2>
@@ -57,7 +61,7 @@ export function PauseModal({
             <div className="font-mono-num text-base font-bold text-[#c2ccd0]">{stone}</div>
           </div>
           <div className="bg-[#121716] border border-[#2f3a36] rounded-lg py-2 px-2">
-            <div className="text-[11px] text-[#8d9b8d]">Bayas</div>
+            <div className="text-[11px] text-[#8d9b8d]">Alimento</div>
             <div className="font-mono-num text-base font-bold text-[#df726a]">{food}</div>
           </div>
         </div>
@@ -78,6 +82,16 @@ export function PauseModal({
           >
             <RefreshCw className="w-4 h-4 text-[#8bc27a]" />
             Nueva colonia aleatoria
+          </button>
+          <button
+            type="button"
+            data-testid="btn-toggle-dpad"
+            onClick={onToggleDpad}
+            aria-pressed={showDpad}
+            className="engine-btn rounded-lg px-4 py-2.5 text-sm flex items-center justify-center gap-2 cursor-pointer min-h-[44px]"
+          >
+            <Gamepad2 className="w-4 h-4 text-[#8bc27a]" />
+            Cruceta en pantalla: {showDpad ? 'Visible' : 'Oculta'}
           </button>
           <button
             type="button"

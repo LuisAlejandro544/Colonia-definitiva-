@@ -81,8 +81,45 @@ Plan de evolución por hitos del motor de colonia autónoma en **Rust WASM + Lua
 
 ---
 
-## Fase 7 — Próximos Hitos
+## Fase 7 — Mundos Únicos con Lagos, Carbón, Cantería (`Masón`), Pellizco Táctil y Brotes (Completada)
 
-- [ ] **Cocina con fogón, antorchas con Palos y enfermería**: Comidas elaboradas de papas/zanahorias, iluminación nocturna y curación en camas médicas.
-- [ ] **Regeneración orgánica de flora y lluvia serena**: Brotes jóvenes (`48×48`) y clima dinámico.
+- [x] **Generación procedural diferenciada, lagos interiores, mares y guía opcional**:
+  - Nueva curva `contrast_fbm_2d` que evita la homogeneidad entre semillas, generando continentes, cordilleras, penínsulas y archipiélagos distintos entre sí.
+  - Mares costeros garantizados y `1..=5` lagos de agua dulce interiores navegables por rodeo en pathfinding.
+  - Selector opcional **Guía del Terreno** (`Aleatorio`, `Llanuras`, `Cordillera`, `Archipiélago`, `Península`, `Humedal`, `Meseta Árida`) y **vista previa `.PNG` en vivo** (`preview_world_png` / `export_preview_png`) en `ColonySetupModal.tsx` antes de fundar la colonia.
+- [x] **Carbón mineral y menas diferenciadas**:
+  - Nueva variedad de mena mineral de **Carbón** (`Coal`) en el mapa, minable con pico y visible en piso, manos y HUD.
+- [x] **Cantería, profesión `Masón`, herramienta `Cincel`, Hornos y Estatuas**:
+  - Octava profesión **Masón** (`ProfessionKind::Mason`) y sexta herramienta **`Cincel`** (`ToolKind::Chisel`, `48×48`).
+  - **Mesa de Cantero (`Cantero (5P)`)** con 3 recetas en el inspector adaptable: **Ladrillos de piedra** (`2 Piedra -> 4 Ladrillos`), **Horno de piedra** (`4 Ladrillos + 2 Carbón -> 1 Horno`) y **Estatua tallada** (`5 Ladrillos -> 1 Estatua`).
+  - **Horno** (`+18%` recuperación al dormir) y **Estatua** (`+12%` aura de moral/velocidad cercana) colocables sobre el terreno.
+- [x] **Zoom táctil por pellizco en móvil (`useCanvasControls.ts`)**:
+  - Seguimiento multipuntero + `computePinchZoom` con `<canvas touch-none>` para acercar o alejar la cámara con dos dedos.
+- [x] **Brotes de árbol y crecimiento en 3 etapas (`Pequeño` → `Mediano` → `Grande`)**:
+  - Recurso `TreeSapling` (4 iniciales, caen al talar árboles o cortar arbustos), pincel `Plantar` (`plant_tree`) y sprites `64×64` dedicados para árboles pequeños, medianos y adultos por especie.
+  - Filas `10` y `11` añadidas al Atlas `.PNG` (`592×848`).
+
+---
+
+## Fase 8 — Paredes 2.5D, UI Móvil/PC por Categorías, Manual con Durabilidad y Arrastre RimWorld (Completada)
+
+- [x] **Paredes 2.5D sobre terreno, zócalos de suelo y terreno suavizado**:
+  - Renovación de `walls.rs` y `render.rs` para que las paredes de troncos luzcan zócalo inferior, corona superior y sombra propia directamente sobre la tierra sin exigir suelo debajo; transición suavizada para `"Tierra con musgo"` y zócalo oscuro en bordes expuestos de `WoodPlank`.
+- [x] **Interfaz horizontal Android y escritorio por categorías (`BrushToolbar`, `HudTopBar`, `PauseModal`)**:
+  - Barra inferior agrupada en 3 pestañas (`Construir`, `Zonas y Flora`, `Órdenes`) en **1 sola fila horizontal** + botón **`Inspeccionar`**.
+  - Barra de recursos superior clicable con popover **Resumen de Recursos**, menú compacto **`Más`** en pantallas apaisadas estrechas y cruceta táctil auto-ocultable con control manual en Pausa.
+- [x] **Siembra persistente de brotes, fabricación bajo pedido y requisito de objeto fabricado**:
+  - La zona de `Plantar` permanece activa tras madurar los árboles y vuelve a replantarse automáticamente después de talarlos.
+  - Talleres con `auto_craft: false` al construirse; **Horno** cuesta `4 Ladrillos` (`0 Carbón`); emplazar **Horno (`Horno (1 Obj)`)** o **Estatua (`Estatua (1 Obj)`)** exige el objeto fabricado correspondiente.
+- [x] **Durabilidad y Manual Interactivo (`ObjectManualInspector.tsx`)**:
+  - Seguimiento de durabilidad en objetos, talleres, muros, puertas, suelos, hornos y estatuas con ficha desplegable de nombre, categoría, durabilidad, uso y receta/origen.
+- [x] **Arrastre Táctico estilo RimWorld**:
+  - Previsualización en vivo y confirmación al soltar para líneas ortogonales (`Pared`, `Puerta`) y cajas rectangulares (`Suelo`, zonas, cultivos, brotes y órdenes), cancelada al detectar pellizco de dos dedos.
+
+---
+
+## Fase 9 — Próximos Hitos
+
+- [ ] **Cocina con fogón, antorchas con Palos y enfermería**: Comidas elaboradas de papas/zanahorias usando carbón/madera, iluminación nocturna y curación en camas médicas.
+- [ ] **Clima dinámico y estaciones**: Lluvia serena que riega cultivos y brisa que anima árboles y agua.
 - [ ] **Narrador Lua 5.5.1 y empaquetado PWA offline**: Eventos periódicos en `on_cycle`, guardado determinista y caché offline del `.wasm`.

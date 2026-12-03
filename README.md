@@ -4,45 +4,32 @@
 
 ## Características principales
 
-- **Generación Procedural Orgánica, Costas de Arena y Bosques Densos**:
-  - Al pulsar **Iniciar Colonia**, el jugador elige el **nombre de la colonia** y el **tamaño del mapa**:
-    - **Pequeño** (`32×32` losetas · 5 colonos)
-    - **Mediano** (`44×44` losetas · 6 colonos)
-    - **Grande** (`64×64` losetas · 8 colonos)
-    - **Coloso** (`88×88` losetas · 10 colonos)
-  - Cada semilla aleatoria (`crypto.getRandomValues` + reloj) genera un arquetipo de terreno único (**Continente Templado**, **Cordillera Mineral**, **Archipiélago Costero**, **Península Salvaje**, **Cuenca Húmeda** o **Meseta Árida**) y distribuye **biomas regionales espaciales** con *domain warping* (`Bosque de Roble`, `Taiga de Pinos`, `Pantano de Sauces`, `Costa de Palmas` y `Sierra Rocosa`), **arena costera** (`earth[4]`), transiciones difuminadas (*dithering*) entre terrenos y **bosques densos agrupados por ruido FBM** (`grove_mask`) con claros naturales y entorno orgánico alrededor del refugio (`3×3` central libre sin recorte cuadrado artificial).
+- **Generación Procedural Única, Mares, Lagos Interiores y Vista Previa en Vivo**:
+  - Al pulsar **Iniciar Colonia**, el jugador elige el **nombre de la colonia**, el **tamaño del mapa** (`Pequeño 32×32`, `Mediano 44×44`, `Grande 64×64` o `Coloso 88×88`), y de forma opcional una **Guía del Terreno** (`Aleatorio`, `Llanuras`, `Cordillera`, `Archipiélago`, `Península`, `Humedal` o `Meseta Árida`).
+  - Antes de iniciar la partida, `ColonySetupModal.tsx` renderiza en tiempo real una **vista previa `.PNG` exacta** de la isla desde Rust WASM (`export_preview_png`) con botón para rotar semillas hasta encontrar el mapa deseado.
+  - Cada semilla genera un continente, archipiélago o península irrepetible combinando **ruido FBM contrastado**, **mar costero**, **1 a 5 lagos dulces interiores**, **arena costera** (`earth[4]`), **biomas espaciales** con *domain warping* (`Bosque de Roble`, `Taiga de Pinos`, `Pantano de Sauces`, `Costa de Palmas`, `Sierra Rocosa`) y **bosques densos** (`grove_mask`) alrededor del núcleo seguro `3×3`.
 - **Renderizado WebGPU con Respaldo Automático Canvas 2D**:
   - `src/engine/webgpuRenderer.ts` negocia un adaptador y pipeline **WebGPU** (`WEBGPU_PRESENT_WGSL`, muestreo *nearest-neighbor* pixel-perfect) antes de solicitar contexto 2D; si el navegador o dispositivo no ofrece WebGPU, cae automáticamente a **Canvas 2D** (`{ alpha: false }`, `imageSmoothingEnabled = false`) reflejándolo en `canvas.dataset.renderer`.
-- **Árbol de Enfoque Automático, Elección de Líder y Entrega Personal de Órdenes**:
-  - **Árbol de Enfoque (`FocusTreeModal.tsx` / `world/focus.rs`)**: 6 nodos progresivos (*Voto del Líder*, *Voz de Mando*, *Semillero Comunal*, *Marcha Coordinada*, *Ensamble Maestro* y *Cosecha Fértil*) que avanzan de forma automática mientras la colonia trabaja, o pueden priorizarse manualmente.
-  - **Líder de Colonia**: la colonia elige automáticamente a su Líder (luce una corona dorada sobre la cabeza) según el criterio activo: **Más Fuerte**, **Más Carismático** o **Más Resistente**.
-  - **Cadena de Mando Personal**: en lugar de obedecer órdenes instantáneas a distancia, el **Líder camina personalmente** (`RelayOrder`) hasta cada colono para transmitirle las nuevas designaciones, órdenes de obra, cultivo o recolección antes de que éste salga a ejecutarlas (con respaldo de seguridad a los `6.5 s` si el camino queda bloqueado).
-- **IA Dinámica Multi-Tarea en Lua 5.5.1, Cercanía al Spawn, Sueño y Herramientas**:
-  - Los colonos no reciben clics manuales de desplazamiento: **Lua 5.5.1** y el pathfinding terrestre en Rust (`engine-wasm/src/world/pathfinding.rs`, BFS con caché de waypoints y deslizamiento en esquinas) gobiernan sus acciones.
-  - **Reparto dinámico inteligente**: `default_colony.lua` evalúa la demanda viva de todas las tareas activas (`talar`, `minar`, `cortar arbustos`, `mesa del carpintero`, `artesanía`, `puertas`, `suelos`, `paredes`, `cultivo`, `acarreo`, `entregar órdenes`) junto con contadores `workers_*`, afinidad de profesión, estadísticas y penalización anti-aglomeración en `colony.find_nearest`.
-  - Por defecto, los colonos **deambulan tranquilos cerca de su punto inicial de aparición** (`home_x/home_y`) y no talan ni minan ni cortan arbustos hasta que el jugador los designa y el líder entrega la orden.
-  - **Regla estricta de herramientas**: ningún colono puede **picar piedra/mena con un Hacha** ni **talar un árbol con un Pico** (validado en Lua 5.5.1 y `world/sim.rs`).
-  - **Sueño y recuperación de energías**: si un colono agota su energía (`<= 1%`), interrumpe su labor actual de forma segura, duerme (`ColonistAnim::Sleep`) y recupera su energía hasta el `100%`.
-- **Semillas Físicas (`48×48`), Objetos en Piso/Mano y Ciclo Agrícola Realista**:
-  - Para sembrar **Papas** o **Zanahorias** en una zona de cultivo (`Cultivo`), la colonia debe poseer **Semillas de Papa** o **Semillas de Zanahoria** reales (`PotatoSeed` / `CarrotSeed`, sprites `48×48` visibles tanto en el piso como en las manos del colono).
-  - La colonia inicia con **`6` semillas de papa y `6` de zanahoria** cerca del refugio; cada siembra consume `1` semilla, cada cosecha devuelve **`2` semillas** (`+1` con *Semillero Comunal*), y cortar arbustos tiene `~50%` de probabilidad de soltar semillas silvestres.
-  - Sprites dedicados `48×48` para **Papas** y **Zanahorias** también visibles en la mano del colono al transportarlas.
-- **Estadísticas Reales por Colono (`3..=10`)**:
-  - Cada colono posee 5 atributos visibles en su inspector cerrable y activos dentro de la simulación (`world/types.rs` y `world/sim.rs`):
-    - **Fuerza**: acelera trabajo físico (tala, minado, construcción) y eleva la capacidad de carga (`3`, `4` o `5` unidades por viaje).
-    - **Velocidad**: aumenta la rapidez de desplazamiento y acarreo y la cadencia de animación.
-    - **Destreza**: acelera la carpintería, siembra y cosecha agrícola.
-    - **Resistencia**: reduce el desgaste energético y acelera la recuperación al dormir.
-    - **Carisma**: emite un aura de moral positiva dentro de `140 px` (anillo dorado y chispas) que acelera el trabajo de los compañeros cercanos.
-- **Mesa del Carpintero (`Mesa (6M)`), Suelos de Tablones y Puertas Transitables**:
-  - **Mesa del Carpintero (`6` de madera)**: abre el **Inspector de Carpintería** para fabricar **Tablones de madera** (`2 Madera -> 4 Tablones`), **Vasos** (`1 Tablón -> 2 Vasos`), **Cubos de riego** (`2 Tablones -> 1 Cubo`, acelera cultivos hasta `+40%`), **Puertas** (`3 Tablones -> 1 Puerta`) y **Barriles** (`3 Tablones -> 1 Barril`, refuerza descanso junto a vasos hasta `+30%`).
-  - **Suelo de tablones de madera (`Suelo (2T)`)**: consume `2 Tablones` por loseta, brinda **`+25%` de velocidad de paso** y anula el frenado del lodo húmedo.
-  - **Puerta de madera (`Puerta (3T)`)**: consume `1 Puerta` fabricada o `3 Tablones`, se une visualmente a paredes adyacentes, es **transitable** en BFS y se **abre visualmente** cuando un colono se acerca (`<= 44 px`).
-- **Almacenamiento, Paredes Conectadas, Corte de Arbustos (`Palos`) y Profesiones (Máx. 5 / XP)**:
-  - **Zonas de Almacenamiento** (`+ Almacén` / `- Zona` / `Zona aleatoria`), **Paredes Conectadas** (`Pared (3M)`), **Corte de Arbustos** (`Cortar` -> `Palos` y semillas silvestres) y **7 Profesiones** (*Leñador*, *Minero*, *Granjero*, *Médico*, *Transportador*, *Constructor*, *Cocinero*) con niveles por XP.
-- **Modo Horizontal Automático en Móvil y Arquitectura Modular**:
-  - Motor `world/` dividido en módulos (`mod.rs`, `types.rs`, `worldgen.rs`, `zones.rs`, `pathfinding.rs`, `sim.rs`, `focus.rs`, `render.rs`), caché perezosa de sprites por colono, punto fijo `16.16` y pausa sin gasto de CPU.
-  - Exportador nativo `.PNG` para el Atlas (`592×704` con Fila 8 de carpintería y Fila 9 de arena costera, cultivos y semillas) y el mapa cenital.
+- **Paredes 2.5D sobre Terreno, Suelos con Zócalo y Terreno Suavizado**:
+  - Las **paredes de troncos** (`walls.rs`) incluyen zócalo, corona superior y sombra proyectada directamente sobre cualquier terreno firme sin necesitar suelo de tablones debajo; los suelos de tablones rematan sus bordes expuestos con zócalo de roble y `"Tierra con musgo"` suaviza sus bordes orgánicamente.
+- **Interfaz Adaptable (Móvil Horizontal y PC) + Resumen de Recursos**:
+  - **Barra de herramientas en 3 pestañas (`Construir`, `Zonas y Flora`, `Órdenes`)** con **1 sola fila horizontal** y botón explícito **`Inspeccionar`**.
+  - **Barra superior clicable**: tocar los recursos abre el popover **Resumen de Recursos** con nombres completos y desglose; en móvil horizontal el menú **`Más`** agrupa Zoom, Atlas PNG y Lua 5.5, y la **cruceta táctil** se oculta automáticamente en pantallas táctiles (con interruptor en Pausa).
+- **Arrastre Táctico estilo RimWorld**:
+  - **`Pared`** y **`Puerta`** se trazan en línea ortogonal al arrastrar; **`Suelo`**, **`+ Almacén`**, **`Cultivo`**, **`Plantar`**, **`Talar`**, **`Minar`**, **`Cortar`** y **`- Zona`** forman rectángulos con previsualización e insignia de costo en vivo, cancelándose limpiamente ante pellizcos de dos dedos.
+- **Carbón Mineral, Cantería (`Masón`), Cincel, Hornos sin Carbón y Objetos Fabricados**:
+  - **Menas de Carbón y Roca (`OreVein`)**: al minar vetas oscuras se extrae **Carbón** (`Coal`).
+  - **Herramienta `Cincel` y Profesión `Masón` (8 profesiones en total, máx. 5 por colono con XP)**.
+  - **Mesa de Cantero (`Cantero (5P)`)**: fabricada con `5` de piedra para tallar **Ladrillos de piedra** (`2 Piedra -> 4 Ladrillos`), **Horno portátil** (`4 Ladrillos -> 1 Horno`, sin carbón) y **Estatua tallada** (`5 Ladrillos -> 1 Estatua`). Todas las mesas inician con fabricación automática **desactivada** (`Auto: No`).
+  - **Estructuras construibles**: emplazar **Horno (`Horno (1 Obj)`)** o **Estatua (`Estatua (1 Obj)`)** exige el objeto portátil fabricado en la Mesa de Cantero (no acepta ladrillos sueltos).
+- **Durabilidad de Objetos y Manual Interactivo (`ObjectManualInspector`)**:
+  - Los objetos del piso, talleres, muros, puertas, suelos, hornos y estatuas registran **durabilidad actual y máxima** (`wear` por uso artesanal). Tocar cualquier elemento en modo **Inspeccionar** abre su **Manual** con nombre, categoría, barra de durabilidad, uso práctico y receta u origen.
+- **Brotes de Árbol con Zona Persistente y Crecimiento en 3 Etapas (`Pequeño` → `Mediano` → `Grande`)**:
+  - La colonia inicia con **4 brotes de árbol** (`TreeSapling`) y recolecta nuevos brotes al talar o cortar arbustos.
+  - La zona pintada con **`Plantar`** permanece guardada de forma **persistente** incluso después de que el brote madure a árbol adulto, replantándose automáticamente tras talar la loseta.
+- **Zoom por Pellizco Táctil en Móvil, Árbol de Enfoque, Líder y Lua 5.5.1**:
+  - Pellizco multitáctil fluido en `<canvas touch-none>`, **Árbol de Enfoque (`FocusTreeModal.tsx`)**, **Líder** electo con entrega personal (`RelayOrder`) e IA autónoma multi-tarea en **Lua 5.5.1** (`default_colony.lua`).
+  - Motor `world/` en 8 submódulos y Atlas `.PNG` (`592×848`). Binario release actual: **`894,515` bytes (`874 KiB`, `308,030` bytes con gzip)**.
 
 ## ¿Son necesarios los archivos `.h` de Lua?
 
@@ -75,10 +62,10 @@ npm run dev
 ## Comandos de pruebas y compilación
 
 ```bash
-# 28 tests unitarios en Rust (ruido toroidal, generación natural, semillas, líder, enfoque, carpintería, PNG y Lua)
+# 32 tests unitarios en Rust (ruido, lagos/mares, guía, carbón, cantería, brotes persistentes, arrastre RimWorld, durabilidad, PNG y Lua)
 . "$HOME/.cargo/env" && cargo test --manifest-path engine-wasm/Cargo.toml
 
-# 15 tests unitarios de lógica TypeScript (WebGPU fallback, semillas, carpintería, stats, cultivos, pantalla completa)
+# 17 tests unitarios de lógica TypeScript (WebGPU fallback, categorías, arrastre RimWorld, cantería sin carbón, pellizco táctil)
 npx --yes tsx --test src/engine/gameState.test.ts
 
 # Verificación de tipos y build de producción
@@ -88,8 +75,8 @@ npm run build
 
 ## Controles
 
-- **PC**: Arrastrar con ratón (en modo *Inspección*) o `WASD` / Flechas para mover cámara · Rueda para zoom · Clic en colono, Mesa del Carpintero o parcela de cultivo para abrir su inspector (`X` o clic fuera para cerrar) · Pinceles `+ Almacén`, `Pared (3M)`, `Puerta (3T)`, `Suelo (2T)`, `Mesa (6M)`, `Cultivo`, `Talar`, `Minar`, `Cortar`, `- Zona` y `Zona aleatoria` · `P` / `Esc` para pausa · `M` para silenciar audio.
-- **Móvil (horizontal)**: Si estás en vertical, toca el aviso superior para pasar automáticamente a **pantalla completa y formato horizontal**.
+- **PC**: Arrastrar con ratón en **Inspeccionar** (o clic derecho / Shift+arrastre) y `WASD` / Flechas para mover cámara · Rueda para zoom · Clic en colono, taller, cultivo o cualquier objeto/muro/suelo para abrir su **Manual** o inspector (`X` o clic fuera para cerrar) · Clic en la barra superior de recursos para abrir el **Resumen de Recursos** · Pestañas `Construir` / `Zonas y Flora` / `Órdenes` con arrastre en línea o rectángulo estilo RimWorld · `P` / `Esc` para pausa · `M` para silenciar audio.
+- **Móvil (horizontal)**: Pellizco con **dos dedos** sobre el mapa para acercar o alejar el zoom · Arrastrar con un dedo en **Inspeccionar** para mover cámara · Arrastrar con una herramienta activa para trazar líneas o recuadros · Menú **`Más`** en la esquina superior derecha para Zoom, Atlas y Lua; interruptor de cruceta opcional dentro de **Pausa**.
 
 ## Licencia
 

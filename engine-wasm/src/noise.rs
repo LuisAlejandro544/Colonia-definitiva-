@@ -96,6 +96,12 @@ pub fn fbm_2d(x: f32, y: f32, seed: u64, octaves: u32) -> f32 {
     if norm > 0.0 { sum / norm } else { 0.0 }
 }
 
+/// FBM 2D con estiramiento de contraste para aprovechar todo el rango [0.0, 1.0].
+pub fn contrast_fbm_2d(x: f32, y: f32, seed: u64, octaves: u32) -> f32 {
+    let raw = fbm_2d(x, y, seed, octaves);
+    ((raw - 0.27) / 0.46).clamp(0.0, 1.0)
+}
+
 /// Ruido de valor 2D periódico (toroidal) sobre un bloque de tamaño `size` píxeles y `cells` celdas base.
 /// Garantiza que los bordes x=0 y x=size coincidan sin costuras visibles al repetir losetas.
 pub fn tiled_value_noise_2d(px: i32, py: i32, size: i32, cells: i32, seed: u64) -> f32 {

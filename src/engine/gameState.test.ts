@@ -4,12 +4,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ALL_PROFESSIONS,
+  BIOME_GUIDE_OPTIONS,
+  BRUSH_CATEGORIES,
   CARPENTER_RECIPES,
   CROP_OPTIONS,
+  FURNACE_BRICK_COST,
+  FURNACE_COAL_COST,
   LEADER_CRITERIA,
   MAP_SIZE_OPTIONS,
+  MASON_BENCH_STONE_COST,
+  MASON_RECIPES,
   MAX_COLONIST_PROFESSIONS,
   PLANK_FLOOR_COST,
+  STATUE_BRICK_COST,
   WOOD_BENCH_COST,
   WOOD_DOOR_PLANK_COST,
   WOOD_WALL_COST,
@@ -18,11 +25,18 @@ import {
   canToggleProfession,
   clientToFramebufferCoords,
   computeInternalResolution,
+  computeOrthogonalLineTiles,
+  computePinchZoom,
+  computeRectTiles,
   createInitialHudSnapshot,
   formatColonistStatSummary,
   formatDayPhaseLabel,
   formatSeedSummary,
   generateCryptoRandomSeed,
+  getBrushDragShape,
+  getBrushToolCode,
+  getCategoryForBrush,
+  getDragSelectionSummary,
   isPortraitWarningNeeded,
   requestLandscapeFullscreen,
   sanitizeColonyName,
@@ -43,7 +57,7 @@ test('sanitizeColonyName cleans whitespace and falls back cleanly', () => {
   assert.equal(sanitizeColonyName('   ', 'Valleverde'), 'Valleverde');
 });
 
-test('MAP_SIZE_OPTIONS defines Pequeno, Mediano, Grande and Coloso', () => {
+test('MAP_SIZE_OPTIONS and BIOME_GUIDE_OPTIONS cover expected presets', () => {
   assert.deepEqual(
     MAP_SIZE_OPTIONS.map((o) => [o.label, o.tiles]),
     [
@@ -53,12 +67,16 @@ test('MAP_SIZE_OPTIONS defines Pequeno, Mediano, Grande and Coloso', () => {
       ['Coloso', 88],
     ]
   );
+  assert.equal(BIOME_GUIDE_OPTIONS.length, 7);
+  assert.equal(BIOME_GUIDE_OPTIONS[0].label, 'Aleatorio');
+  assert.ok(BIOME_GUIDE_OPTIONS.some((b) => b.label === 'Llanuras'));
+  assert.ok(BIOME_GUIDE_OPTIONS.some((b) => b.label === 'Archipiélago'));
 });
 
-test('ALL_PROFESSIONS exposes the 7 professions and enforces max 5 per colonist', () => {
+test('ALL_PROFESSIONS exposes the 8 professions including Mason and caps at 5 per colonist', () => {
   assert.deepEqual(
     ALL_PROFESSIONS.map((p) => p.label),
-    ['Leñador', 'Minero', 'Granjero', 'Médico', 'Transportador', 'Constructor', 'Cocinero']
+    ['Leñador', 'Minero', 'Granjero', 'Médico', 'Transportador', 'Constructor', 'Cocinero', 'Masón']
   );
   assert.equal(MAX_COLONIST_PROFESSIONS, 5);
   assert.equal(canToggleProfession(4, false), true);
@@ -67,7 +85,7 @@ test('ALL_PROFESSIONS exposes the 7 professions and enforces max 5 per colonist'
   assert.equal(canToggleProfession(1, true), false);
 });
 
-test('CROP_OPTIONS and carpentry construction costs match engine constants', () => {
+test('CROP_OPTIONS, carpentry and masonry construction costs match engine constants', () => {
   assert.deepEqual(
     CROP_OPTIONS.map((c) => [c.code, c.label]),
     [
@@ -77,21 +95,42 @@ test('CROP_OPTIONS and carpentry construction costs match engine constants', () 
   );
   assert.equal(WOOD_WALL_COST, 3);
   assert.equal(WOOD_BENCH_COST, 6);
+  assert.equal(MASON_BENCH_STONE_COST, 5);
   assert.equal(PLANK_FLOOR_COST, 2);
   assert.equal(WOOD_DOOR_PLANK_COST, 3);
+  assert.equal(FURNACE_BRICK_COST, 4);
+  assert.equal(FURNACE_COAL_COST, 0);
+  assert.equal(STATUE_BRICK_COST, 5);
   assert.deepEqual(
     CARPENTER_RECIPES.map((r) => r.shortLabel),
     ['Tablones', 'Vasos', 'Cubos', 'Puertas', 'Barriles']
   );
+  assert.deepEqual(
+    MASON_RECIPES.map((r) => r.shortLabel),
+    ['Ladrillos', 'Horno', 'Estatua']
+  );
 });
 
-test('canCraftRecipe checks raw wood vs planks stock accurately', () => {
+test('canCraftRecipe validates carpentry wood/planks and masonry stone/bricks without coal on furnace', () => {
   assert.equal(canCraftRecipe(0, 2, 0), true);
   assert.equal(canCraftRecipe(0, 1, 10), false);
   assert.equal(canCraftRecipe(1, 0, 1), true);
   assert.equal(canCraftRecipe(2, 10, 1), false);
   assert.equal(canCraftRecipe(3, 0, 3), true);
   assert.equal(canCraftRecipe(4, 0, 3), true);
+  assert.equal(canCraftRecipe(5, 0, 0, 2, 0, 0), true);
+  assert.equal(canCraftRecipe(5, 0, 0, 1, 0, 0), false);
+  assert.equal(canCraftRecipe(6, 0, 0, 0, 4, 0), true);
+  assert.equal(canCraftRecipe(6, 0, 0, 0, 3, 5), false);
+  assert.equal(canCraftRecipe(7, 0, 0, 0, 5, 0), true);
+  assert.equal(canCraftRecipe(7, 0, 0, 0, 4, 0), false);
+});
+
+test('computePinchZoom scales zoom smoothly and clamps inside engine bounds', () => {
+  assert.equal(computePinchZoom(1.0, 100, 150), 1.5);
+  assert.equal(computePinchZoom(1.0, 200, 100), 0.65);
+  assert.equal(computePinchZoom(1.6, 100, 200), 2.2);
+  assert.equal(computePinchZoom(1.1, 0, 150), 1.1);
 });
 
 test('formatColonistStatSummary formats live stat modifiers and optional morale', () => {
@@ -224,6 +263,7 @@ test('createInitialHudSnapshot initializes biome wood species, carpentry items, 
   assert.equal(hud.leader.criterionLabel, 'Más Fuerte');
   assert.equal(hud.focusTree.autoEnabled, true);
   assert.equal(hud.selectedBench, null);
+  assert.equal(hud.selectedObject, null);
   assert.equal(hud.designatedShrubs, 0);
 });
 
@@ -246,4 +286,45 @@ test('seed helpers and leader criteria reflect planting requirements and electio
     LEADER_CRITERIA.map((c) => c.label),
     ['Más Fuerte', 'Más Carismático', 'Más Resistente']
   );
+});
+
+test('BRUSH_CATEGORIES and RimWorld drag helpers compute line, rect and single summaries accurately', () => {
+  assert.equal(BRUSH_CATEGORIES.length, 3);
+  assert.equal(getCategoryForBrush('build_wall'), 'construir');
+  assert.equal(getCategoryForBrush('plant_tree'), 'zonas');
+  assert.equal(getCategoryForBrush('designate_mine'), 'ordenes');
+
+  assert.equal(getBrushToolCode('build_wall'), 6);
+  assert.equal(getBrushToolCode('add_farm'), 14);
+  assert.equal(getBrushDragShape('build_wall'), 'line');
+  assert.equal(getBrushDragShape('add_zone'), 'rect');
+  assert.equal(getBrushDragShape('build_furnace'), 'single');
+  assert.equal(getBrushDragShape('inspect'), 'none');
+
+  assert.deepEqual(computeOrthogonalLineTiles(10, 10, 13, 11, 44, 44), [
+    [10, 10],
+    [11, 10],
+    [12, 10],
+    [13, 10],
+  ]);
+  assert.deepEqual(computeOrthogonalLineTiles(10, 10, 11, 8, 44, 44), [
+    [10, 8],
+    [10, 9],
+    [10, 10],
+  ]);
+  assert.equal(computeRectTiles(5, 5, 7, 6, 44, 44).length, 6);
+
+  const wallDrag = getDragSelectionSummary('build_wall', 10, 10, 14, 11, 44, 44);
+  assert.equal(wallDrag.tileCount, 5);
+  assert.equal(wallDrag.costSummary, '15 Madera');
+
+  const floorDrag = getDragSelectionSummary('build_floor', 5, 5, 7, 6, 44, 44);
+  assert.equal(floorDrag.tileCount, 6);
+  assert.equal(floorDrag.width, 3);
+  assert.equal(floorDrag.height, 2);
+  assert.equal(floorDrag.costSummary, '12 Tablones');
+
+  const furnaceDrag = getDragSelectionSummary('build_furnace', 8, 8, 12, 12, 44, 44);
+  assert.equal(furnaceDrag.tileCount, 1);
+  assert.equal(furnaceDrag.costSummary, '1 Horno portátil');
 });

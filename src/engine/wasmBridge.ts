@@ -1,8 +1,12 @@
 // wasmBridge.ts — Cargador asíncrono por fases del módulo WebAssembly (Rust 1.100.1 + Lua 5.5.1).
 // Registra el trampolín de excepciones de Lua en globalThis antes de instanciar ColonyEngine.
 
-import initWasm, { ColonyEngine, wasm_call_lua_pfunc } from '../wasm-pkg/silt_raiz_engine.js';
-import type { ColonyHudSnapshot } from './gameState';
+import initWasm, {
+  ColonyEngine,
+  preview_world_png,
+  wasm_call_lua_pfunc,
+} from '../wasm-pkg/silt_raiz_engine.js';
+import type { BiomeGuideCode, ColonyHudSnapshot, MapSizeCode } from './gameState';
 
 export interface LoadPhaseInfo {
   progress: number;
@@ -42,6 +46,20 @@ export async function bootColonyEngine(
   };
 }
 
+/** Genera una miniatura .PNG procedural para una semilla, tamaño y guía de terreno dada. */
+export function renderWorldPreviewPng(
+  seed: number,
+  sizeCode: MapSizeCode,
+  biomeGuide: BiomeGuideCode
+): Uint8Array {
+  return preview_world_png(seed >>> 0, sizeCode, biomeGuide);
+}
+
+/** Deserializa la instantánea JSON emitida por Rust WASM asegurando campos opcionales del HUD. */
 export function parseHudSnapshot(engine: ColonyEngine): ColonyHudSnapshot {
-  return JSON.parse(engine.get_hud_json()) as ColonyHudSnapshot;
+  const parsed = JSON.parse(engine.get_hud_json()) as ColonyHudSnapshot;
+  return {
+    ...parsed,
+    selectedObject: parsed.selectedObject ?? null,
+  };
 }

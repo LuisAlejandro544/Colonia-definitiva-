@@ -17,18 +17,32 @@ export class ColonyEngine {
         wasm.__wbg_colonyengine_free(ptr, 0);
     }
     /**
-     * Cierra la selección actual de colono/objeto/cultivo/mesa.
+     * Cierra la selección actual de colono/objeto/cultivo/mesa/muro/suelo/estructura.
      */
     clear_selection() {
         wasm.colonyengine_clear_selection(this.__wbg_ptr);
     }
     /**
-     * Inspecciona colonos, mesas del carpintero o zonas de cultivo al hacer clic.
+     * Inspecciona colonos, mesas, objetos del piso, estructuras, muros/puertas, props, cultivos o suelos al hacer clic.
      * @param {number} sx
      * @param {number} sy
      */
     click_screen(sx, sy) {
         wasm.colonyengine_click_screen(this.__wbg_ptr, sx, sy);
+    }
+    /**
+     * Ejecuta la construcción/designación al soltar el arrastre (línea ortogonal, caja o loseta única).
+     * @param {number} tool_code
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     * @param {number} crop_code
+     * @returns {boolean}
+     */
+    commit_drag_brush(tool_code, x0, y0, x1, y1, crop_code) {
+        const ret = wasm.colonyengine_commit_drag_brush(this.__wbg_ptr, tool_code, x0, y0, x1, y1, crop_code);
+        return ret !== 0;
     }
     /**
      * Coloca un plano de Mesa del Carpintero bajo la posición en pantalla.
@@ -58,6 +72,27 @@ export class ColonyEngine {
      */
     designate_floor_screen(sx, sy) {
         const ret = wasm.colonyengine_designate_floor_screen(this.__wbg_ptr, sx, sy);
+        return ret !== 0;
+    }
+    /**
+     * Coloca un plano de Mesa de Cantero bajo la posición en pantalla.
+     * @param {number} sx
+     * @param {number} sy
+     * @returns {boolean}
+     */
+    designate_mason_bench_screen(sx, sy) {
+        const ret = wasm.colonyengine_designate_mason_bench_screen(this.__wbg_ptr, sx, sy);
+        return ret !== 0;
+    }
+    /**
+     * Coloca un plano de Horno de piedra (`is_statue=false`) o Estatua tallada (`is_statue=true`).
+     * @param {number} sx
+     * @param {number} sy
+     * @param {boolean} is_statue
+     * @returns {boolean}
+     */
+    designate_structure_screen(sx, sy, is_statue) {
+        const ret = wasm.colonyengine_designate_structure_screen(this.__wbg_ptr, sx, sy, is_statue);
         return ret !== 0;
     }
     /**
@@ -106,6 +141,19 @@ export class ColonyEngine {
      */
     export_atlas_png() {
         const ret = wasm.colonyengine_export_atlas_png(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * Genera una miniatura .PNG para la pantalla de creación de partida.
+     * @param {number} seed
+     * @param {number} size_code
+     * @param {number} biome_guide
+     * @returns {Uint8Array}
+     */
+    export_preview_png(seed, size_code, biome_guide) {
+        const ret = wasm.colonyengine_export_preview_png(this.__wbg_ptr, seed, size_code, biome_guide);
         var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         return v1;
@@ -217,7 +265,7 @@ export class ColonyEngine {
         return ret !== 0;
     }
     /**
-     * Añade o resta encargos manuales a una Mesa del Carpintero.
+     * Añade o resta encargos manuales a una Mesa artesanal.
      * @param {number} bench_id
      * @param {number} delta
      * @returns {boolean}
@@ -250,6 +298,26 @@ export class ColonyEngine {
         wasm.colonyengine_resize(this.__wbg_ptr, width, height);
     }
     /**
+     * Devuelve el índice de loseta X bajo las coordenadas de pantalla.
+     * @param {number} sx
+     * @param {number} sy
+     * @returns {number}
+     */
+    screen_to_tile_x(sx, sy) {
+        const ret = wasm.colonyengine_screen_to_tile_x(this.__wbg_ptr, sx, sy);
+        return ret;
+    }
+    /**
+     * Devuelve el índice de loseta Y bajo las coordenadas de pantalla.
+     * @param {number} sx
+     * @param {number} sy
+     * @returns {number}
+     */
+    screen_to_tile_y(sx, sy) {
+        const ret = wasm.colonyengine_screen_to_tile_y(this.__wbg_ptr, sx, sy);
+        return ret;
+    }
+    /**
      * Selecciona un colono por su ID y centra la cámara en su posición actual.
      * @param {number} id
      */
@@ -257,7 +325,7 @@ export class ColonyEngine {
         wasm.colonyengine_select_colonist(this.__wbg_ptr, id);
     }
     /**
-     * Cambia la receta activa de una Mesa del Carpintero.
+     * Cambia la receta activa de una Mesa del Carpintero o Cantero.
      * @param {number} bench_id
      * @param {number} recipe_code
      * @returns {boolean}
@@ -273,6 +341,18 @@ export class ColonyEngine {
      */
     set_camera(x, y) {
         wasm.colonyengine_set_camera(this.__wbg_ptr, x, y);
+    }
+    /**
+     * Actualiza o cancela la previsualización de arrastre estilo RimWorld en el motor.
+     * @param {boolean} active
+     * @param {number} tool_code
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     */
+    set_drag_preview(active, tool_code, x0, y0, x1, y1) {
+        wasm.colonyengine_set_drag_preview(this.__wbg_ptr, active, tool_code, x0, y0, x1, y1);
     }
     /**
      * Cambia el cultivo seleccionado de una parcela o toda su zona conectada.
@@ -315,6 +395,17 @@ export class ColonyEngine {
         return ret !== 0;
     }
     /**
+     * Marca una parcela de tierra para plantar un brote de árbol (`species >= 4` infiere del bioma).
+     * @param {number} sx
+     * @param {number} sy
+     * @param {number} species
+     * @returns {boolean}
+     */
+    set_sapling_zone_screen(sx, sy, species) {
+        const ret = wasm.colonyengine_set_sapling_zone_screen(this.__wbg_ptr, sx, sy, species);
+        return ret !== 0;
+    }
+    /**
      * Marca o elimina una celda de Zona de Almacenamiento bajo la posición en pantalla.
      * @param {number} sx
      * @param {number} sy
@@ -346,6 +437,21 @@ export class ColonyEngine {
         wasm.colonyengine_setup_colony(this.__wbg_ptr, val2, val3, ptr0, len0);
     }
     /**
+     * Crea una nueva colonia permitiendo una guía opcional de bioma/terreno (0=Auto, 1..=6).
+     * @param {number} seed
+     * @param {number} size_code
+     * @param {number} biome_guide
+     * @param {string} colony_name
+     */
+    setup_colony_guided(seed, size_code, biome_guide, colony_name) {
+        const val2 = +seed;
+        const val3 = +size_code;
+        const val4 = +biome_guide;
+        const ptr0 = passStringToWasm0(colony_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.colonyengine_setup_colony_guided(this.__wbg_ptr, val2, val3, val4, ptr0, len0);
+    }
+    /**
      * Avanza la simulación física y ejecuta la IA Lua 5.5.1 cada 0.25s simulados.
      * @param {number} dt
      */
@@ -353,7 +459,7 @@ export class ColonyEngine {
         wasm.colonyengine_step(this.__wbg_ptr, dt);
     }
     /**
-     * Alterna fabricación automática continua en una Mesa del Carpintero.
+     * Alterna fabricación automática continua en una Mesa artesanal.
      * @param {number} bench_id
      * @returns {boolean}
      */
@@ -381,6 +487,20 @@ export class ColonyEngine {
     }
 }
 if (Symbol.dispose) ColonyEngine.prototype[Symbol.dispose] = ColonyEngine.prototype.free;
+
+/**
+ * Genera una previsualización PNG rápida del mundo sin instanciar aún la partida.
+ * @param {number} seed
+ * @param {number} size_code
+ * @param {number} biome_guide
+ * @returns {Uint8Array}
+ */
+export function preview_world_png(seed, size_code, biome_guide) {
+    const ret = wasm.preview_world_png(seed, size_code, biome_guide);
+    var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v1;
+}
 
 /**
  * Invoca el puntero de función protegido pasado desde JS por `__siltLuaCall`.

@@ -347,4 +347,65 @@ end
         assert!(worker_waiting);
         assert_eq!(leader.intent, ColonistIntent::RelayOrder);
     }
+
+    #[test]
+    fn lua_supports_masonry_structures_and_sapling_reforestation() {
+        let mut world = World::new(919, 320, 180);
+        let mut vm = LuaVm::new();
+        vm.load_script(&mut world, DEFAULT_COLONY_LUA).unwrap();
+
+        let rx = (world.refuge_x / TILE_SIZE as f32).floor() as usize;
+        let ry = (world.refuge_y / TILE_SIZE as f32).floor() as usize;
+        assert!(world.set_storage_zone_tile(rx - 1, ry, true));
+        world.spawn_floor_item(
+            crate::world::FloorItemKind::StoneBrick,
+            (rx - 1) as f32 * TILE_SIZE as f32 + 32.0,
+            ry as f32 * TILE_SIZE as f32 + 32.0,
+            8,
+            true,
+        );
+        world.spawn_floor_item(
+            crate::world::FloorItemKind::TreeSapling,
+            (rx - 1) as f32 * TILE_SIZE as f32 + 32.0,
+            ry as f32 * TILE_SIZE as f32 + 32.0,
+            2,
+            true,
+        );
+        assert!(world.set_structure_blueprint_tile(rx + 1, ry, false));
+        assert!(world.set_sapling_zone_tile(rx + 2, ry, 0));
+        world.recount_storage_totals();
+
+        for c in &mut world.colonists {
+            c.intent = ColonistIntent::Idle;
+        }
+        vm.call_tick(&mut world, 0.25, 1);
+        // Sin Horno portátil fabricado en almacén, los ladrillos sueltos no disparan BuildStructure
+        assert!(!world
+            .colonists
+            .iter()
+            .any(|c| c.intent == ColonistIntent::BuildStructure));
+
+        world.spawn_floor_item(
+            crate::world::FloorItemKind::FurnaceItem,
+            (rx - 1) as f32 * TILE_SIZE as f32 + 32.0,
+            ry as f32 * TILE_SIZE as f32 + 32.0,
+            1,
+            true,
+        );
+        world.recount_storage_totals();
+        for i in 0..world.colonists.len() {
+            world.release_colonist_reservations(i);
+            world.colonists[i].intent = ColonistIntent::Idle;
+        }
+        vm.call_tick(&mut world, 0.25, 2);
+
+        assert!(world
+            .colonists
+            .iter()
+            .any(|c| c.intent == ColonistIntent::BuildStructure));
+        assert!(world
+            .colonists
+            .iter()
+            .any(|c| c.intent == ColonistIntent::PlantTree || c.intent == ColonistIntent::EquipTool));
+    }
 }
