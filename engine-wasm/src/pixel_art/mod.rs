@@ -343,10 +343,10 @@ mod tests {
         let col = generate_colonist_frame(&app, ColonistAnim::Work, 1, 1, 0, ToolKind::Chisel);
         assert_eq!(col.w, 48);
         assert_eq!(col.h, 48);
-        assert!(col.pixels.chunks_exact(4).any(|px| px[3] == 255));
+        assert!(col.pixels.as_chunks::<4>().0.iter().any(|px| px[3] == 255));
 
         let sleeping = generate_colonist_frame(&app, ColonistAnim::Sleep, 0, 0, 0, ToolKind::None);
         assert_eq!(sleeping.w, 48);
-        assert!(sleeping.pixels.chunks_exact(4).any(|px| px[3] == 255));
+        assert!(sleeping.pixels.as_chunks::<4>().0.iter().any(|px| px[3] == 255));
     }
 }

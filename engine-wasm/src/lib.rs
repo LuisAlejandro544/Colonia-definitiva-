@@ -282,16 +282,16 @@ impl ColonyEngine {
         let (wx, wy) = self.screen_to_world(sx, sy);
         let gx = (wx / TILE_SIZE as f32).floor() as isize;
         let gy = (wy / TILE_SIZE as f32).floor() as isize;
-        if gx >= 0 && gy >= 0 {
-            if let Some(bid) = self
+        if gx >= 0
+            && gy >= 0
+            && let Some(bid) = self
                 .world
                 .set_carpenter_bench_tile(gx as usize, gy as usize)
-            {
-                self.world.selected_bench_id = Some(bid);
-                self.world.selected_colonist_id = None;
-                self.world.selected_farm_tile = None;
-                return true;
-            }
+        {
+            self.world.selected_bench_id = Some(bid);
+            self.world.selected_colonist_id = None;
+            self.world.selected_farm_tile = None;
+            return true;
         }
         false
     }
@@ -301,16 +301,16 @@ impl ColonyEngine {
         let (wx, wy) = self.screen_to_world(sx, sy);
         let gx = (wx / TILE_SIZE as f32).floor() as isize;
         let gy = (wy / TILE_SIZE as f32).floor() as isize;
-        if gx >= 0 && gy >= 0 {
-            if let Some(bid) = self
+        if gx >= 0
+            && gy >= 0
+            && let Some(bid) = self
                 .world
                 .set_mason_bench_tile(gx as usize, gy as usize)
-            {
-                self.world.selected_bench_id = Some(bid);
-                self.world.selected_colonist_id = None;
-                self.world.selected_farm_tile = None;
-                return true;
-            }
+        {
+            self.world.selected_bench_id = Some(bid);
+            self.world.selected_colonist_id = None;
+            self.world.selected_farm_tile = None;
+            return true;
         }
         false
     }
@@ -430,7 +430,7 @@ impl ColonyEngine {
         let mut hit_col: Option<(u32, f32)> = None;
         for c in &self.world.colonists {
             let d = ((c.x - wx).powi(2) + (c.y - 12.0 - wy).powi(2)).sqrt();
-            if d < 26.0 && hit_col.map_or(true, |(_, bd)| d < bd) {
+            if d < 26.0 && hit_col.is_none_or(|(_, bd)| d < bd) {
                 hit_col = Some((c.id, d));
             }
         }
@@ -444,7 +444,7 @@ impl ColonyEngine {
         let mut hit_bench: Option<(u32, f32)> = None;
         for b in &self.world.benches {
             let d = ((b.x - wx).powi(2) + (b.y - wy).powi(2)).sqrt();
-            if d < 32.0 && hit_bench.map_or(true, |(_, bd)| d < bd) {
+            if d < 32.0 && hit_bench.is_none_or(|(_, bd)| d < bd) {
                 hit_bench = Some((b.id, d));
             }
         }
@@ -458,7 +458,7 @@ impl ColonyEngine {
         let mut hit_item: Option<(u32, f32)> = None;
         for it in &self.world.floor_items {
             let d = ((it.x - wx).powi(2) + (it.y - 10.0 - wy).powi(2)).sqrt();
-            if d < 24.0 && hit_item.map_or(true, |(_, bd)| d < bd) {
+            if d < 24.0 && hit_item.is_none_or(|(_, bd)| d < bd) {
                 hit_item = Some((it.id, d));
             }
         }
@@ -496,7 +496,7 @@ impl ColonyEngine {
         let mut hit_prop: Option<(u32, f32)> = None;
         for p in &self.world.props {
             let d = ((p.x - wx).powi(2) + (p.y - 14.0 - wy).powi(2)).sqrt();
-            if d < 32.0 && hit_prop.map_or(true, |(_, bd)| d < bd) {
+            if d < 32.0 && hit_prop.is_none_or(|(_, bd)| d < bd) {
                 hit_prop = Some((p.id, d));
             }
         }

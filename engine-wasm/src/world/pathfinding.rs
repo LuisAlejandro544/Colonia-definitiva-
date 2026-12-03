@@ -26,6 +26,7 @@ pub fn is_body_wall_blocked_slice(
 }
 
 /// Si un punto queda dentro de un muro sólido recién construido, busca el punto libre más cercano.
+#[allow(clippy::too_many_arguments)]
 pub fn eject_point_outside_walls(
     px: f32,
     py: f32,
@@ -56,10 +57,10 @@ pub fn eject_point_outside_walls(
             let gy = (cy / TILE_SIZE as f32).floor() as usize;
             let is_land = tiles[gy * gw + gx].kind != TileKind::Sea;
             if is_land {
-                if best_land.map_or(true, |b| d_score < b.0) {
+                if best_land.is_none_or(|b| d_score < b.0) {
                     best_land = Some((d_score, cx, cy));
                 }
-            } else if best_any.map_or(true, |b| d_score < b.0) {
+            } else if best_any.is_none_or(|b| d_score < b.0) {
                 best_any = Some((d_score, cx, cy));
             }
         }
@@ -71,6 +72,7 @@ pub fn eject_point_outside_walls(
 }
 
 /// Desplazamiento con deslizamiento lateral en esquinas para evitar atascos de 1px contra paredes.
+#[allow(clippy::too_many_arguments)]
 pub fn move_with_wall_slide_slice(
     col: &mut Colonist,
     speed: f32,
@@ -156,10 +158,13 @@ impl World {
         let cy = wy.clamp(64.0, max_h_px);
         let gx = (cx / TILE_SIZE as f32).floor() as i32;
         let gy = (cy / TILE_SIZE as f32).floor() as i32;
-        if gx >= 0 && gy >= 0 && (gx as usize) < self.grid_w && (gy as usize) < self.grid_h {
-            if !self.is_tile_blocked(gx as usize, gy as usize) {
-                return (cx, cy);
-            }
+        if gx >= 0
+            && gy >= 0
+            && (gx as usize) < self.grid_w
+            && (gy as usize) < self.grid_h
+            && !self.is_tile_blocked(gx as usize, gy as usize)
+        {
+            return (cx, cy);
         }
         for r in 1..=6 {
             for dy in -r..=r {
@@ -170,13 +175,12 @@ impl World {
                         && ny >= 1
                         && (nx as usize) + 1 < self.grid_w
                         && (ny as usize) + 1 < self.grid_h
+                        && !self.is_tile_blocked(nx as usize, ny as usize)
                     {
-                        if !self.is_tile_blocked(nx as usize, ny as usize) {
-                            return (
-                                (nx as f32 + 0.5) * TILE_SIZE as f32,
-                                (ny as f32 + 0.5) * TILE_SIZE as f32,
-                            );
-                        }
+                        return (
+                            (nx as f32 + 0.5) * TILE_SIZE as f32,
+                            (ny as f32 + 0.5) * TILE_SIZE as f32,
+                        );
                     }
                 }
             }

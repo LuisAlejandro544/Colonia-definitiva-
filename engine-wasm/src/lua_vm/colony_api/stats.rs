@@ -279,12 +279,12 @@ pub(super) unsafe extern "C" fn lua_colony_get_colonists(L: *mut lua_State) -> c
             set_kv_bool(
                 L,
                 "carrying_wood",
-                col.carry_amount > 0 && col.carrying_item.map_or(false, |k| k.is_wood()),
+                col.carry_amount > 0 && col.carrying_item.is_some_and(|k| k.is_wood()),
             );
             set_kv_bool(
                 L,
                 "carrying_planks",
-                col.carry_amount > 0 && col.carrying_item.map_or(false, |k| k.is_plank()),
+                col.carry_amount > 0 && col.carrying_item.is_some_and(|k| k.is_plank()),
             );
             set_kv_bool(
                 L,

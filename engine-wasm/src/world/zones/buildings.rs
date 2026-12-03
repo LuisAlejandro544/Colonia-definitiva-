@@ -62,7 +62,7 @@ impl World {
             || self
                 .sapling_plots
                 .get(idx)
-                .map_or(false, |sp| sp.active)
+                .is_some_and(|sp| sp.active)
             || self.is_refuge_tile(gx, gy)
         {
             return false;

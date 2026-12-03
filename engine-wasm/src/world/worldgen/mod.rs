@@ -149,10 +149,9 @@ impl World {
                     && ny >= 0
                     && (nx as usize) < self.grid_w
                     && (ny as usize) < self.grid_h
+                    && self.tiles[ny as usize * self.grid_w + nx as usize].kind == TileKind::Sea
                 {
-                    if self.tiles[ny as usize * self.grid_w + nx as usize].kind == TileKind::Sea {
-                        return true;
-                    }
+                    return true;
                 }
             }
         }
@@ -169,10 +168,9 @@ impl World {
                     && ny >= 0
                     && (nx as usize) < self.grid_w
                     && (ny as usize) < self.grid_h
+                    && self.tiles[ny as usize * self.grid_w + nx as usize].kind != TileKind::Sea
                 {
-                    if self.tiles[ny as usize * self.grid_w + nx as usize].kind != TileKind::Sea {
-                        return true;
-                    }
+                    return true;
                 }
             }
         }

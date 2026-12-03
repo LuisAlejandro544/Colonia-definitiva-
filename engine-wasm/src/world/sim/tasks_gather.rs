@@ -11,19 +11,19 @@ use super::{vector_to_facing, ColonistTickMults, SimContext, SimStepEnv};
 
 /// Equipa la herramienta objetivo del suelo devolviendo al suelo la herramienta anterior si existía.
 pub(super) fn execute_equip_tool(col: &mut Colonist, ctx: &mut SimContext<'_>) {
-    if let Some(iid) = col.target_item_id {
-        if let Some(item) = ctx.floor_items.iter().find(|it| it.id == iid) {
-            if let Some(new_tool) = item.kind.to_tool() {
-                if let Some(old_kind) = FloorItemKind::from_tool(col.equipped_tool) {
-                    ctx.events
-                        .drop_events
-                        .push((old_kind, col.x + 8.0, col.y + 4.0, 1, false));
-                }
-                col.equipped_tool = new_tool;
-                ctx.events.remove_item_ids.push(iid);
-                ctx.events.changed_storage = true;
-                col.rebuild_sprite_cache();
+    if let Some(iid) = col.target_item_id
+        && let Some(item) = ctx.floor_items.iter().find(|it| it.id == iid)
+    {
+        if let Some(new_tool) = item.kind.to_tool() {
+            if let Some(old_kind) = FloorItemKind::from_tool(col.equipped_tool) {
+                ctx.events
+                    .drop_events
+                    .push((old_kind, col.x + 8.0, col.y + 4.0, 1, false));
             }
+            col.equipped_tool = new_tool;
+            ctx.events.remove_item_ids.push(iid);
+            ctx.events.changed_storage = true;
+            col.rebuild_sprite_cache();
         }
     }
     col.target_item_id = None;
@@ -33,14 +33,14 @@ pub(super) fn execute_equip_tool(col: &mut Colonist, ctx: &mut SimContext<'_>) {
 
 /// Recoge un ítem suelto del mapa para transportarlo al almacén.
 pub(super) fn execute_pickup_item(col: &mut Colonist, ctx: &mut SimContext<'_>) {
-    if let Some(iid) = col.target_item_id {
-        if let Some(item) = ctx.floor_items.iter().find(|it| it.id == iid) {
-            col.carrying_item = Some(item.kind);
-            col.carry_amount = item.amount;
-            ctx.events.remove_item_ids.push(iid);
-            ctx.events.changed_storage = true;
-            col.rebuild_sprite_cache();
-        }
+    if let Some(iid) = col.target_item_id
+        && let Some(item) = ctx.floor_items.iter().find(|it| it.id == iid)
+    {
+        col.carrying_item = Some(item.kind);
+        col.carry_amount = item.amount;
+        ctx.events.remove_item_ids.push(iid);
+        ctx.events.changed_storage = true;
+        col.rebuild_sprite_cache();
     }
     col.target_item_id = None;
     col.intent = ColonistIntent::Idle;
@@ -188,7 +188,7 @@ pub(super) fn execute_cut_shrub(
             ));
         }
         // Arbustos silvestres sueltan semillas o algún brote de árbol joven
-        if (env.tick_now + col.id as u64) % 2 == 0 {
+        if (env.tick_now + col.id as u64).is_multiple_of(2) {
             let drop_k = match (env.tick_now / 2 + col.id as u64) % 5 {
                 0 | 1 => FloorItemKind::PotatoSeed,
                 2 | 3 => FloorItemKind::CarrotSeed,
@@ -237,43 +237,43 @@ pub(super) fn execute_plant_tree(
 
     if col.work_progress >= 0.95 {
         col.work_progress = 0.0;
-        if let Some(spidx) = col.target_sapling_tile.take() {
-            if let Some(sp) = ctx.saplings.get_mut(spidx) {
-                sp.reserved_by = None;
-                if sp.active && !sp.planted {
-                    let consumed = if col.carrying_item == Some(FloorItemKind::TreeSapling)
-                        && col.carry_amount >= 1
-                    {
-                        col.carry_amount -= 1;
-                        if col.carry_amount <= 0 {
-                            col.carrying_item = None;
-                            col.carry_amount = 0;
-                            col.rebuild_sprite_cache();
-                        }
-                        true
-                    } else if ctx.stock.tree_saplings > 0 {
-                        ctx.stock.tree_saplings -= 1;
-                        ctx.events.consume_tree_saplings_count += 1;
-                        true
-                    } else {
-                        false
-                    };
-                    if consumed {
-                        sp.planted = true;
-                        sp.stage = 0;
-                        sp.growth = 0.02;
-                        ctx.events.build_fx.push((col.target_x, col.target_y));
-                        let xp_prof = if col.has_profession(ProfessionKind::Lumberjack) {
-                            ProfessionKind::Lumberjack
-                        } else {
-                            ProfessionKind::Farmer
-                        };
-                        if col.add_profession_xp(xp_prof, 22) {
-                            ctx.events.levelup_fx.push((col.x, col.y));
-                        }
-                        ctx.events.focus_xp_gain += 2.5;
-                        ctx.events.changed_storage = true;
+        if let Some(spidx) = col.target_sapling_tile.take()
+            && let Some(sp) = ctx.saplings.get_mut(spidx)
+        {
+            sp.reserved_by = None;
+            if sp.active && !sp.planted {
+                let consumed = if col.carrying_item == Some(FloorItemKind::TreeSapling)
+                    && col.carry_amount >= 1
+                {
+                    col.carry_amount -= 1;
+                    if col.carry_amount <= 0 {
+                        col.carrying_item = None;
+                        col.carry_amount = 0;
+                        col.rebuild_sprite_cache();
                     }
+                    true
+                } else if ctx.stock.tree_saplings > 0 {
+                    ctx.stock.tree_saplings -= 1;
+                    ctx.events.consume_tree_saplings_count += 1;
+                    true
+                } else {
+                    false
+                };
+                if consumed {
+                    sp.planted = true;
+                    sp.stage = 0;
+                    sp.growth = 0.02;
+                    ctx.events.build_fx.push((col.target_x, col.target_y));
+                    let xp_prof = if col.has_profession(ProfessionKind::Lumberjack) {
+                        ProfessionKind::Lumberjack
+                    } else {
+                        ProfessionKind::Farmer
+                    };
+                    if col.add_profession_xp(xp_prof, 22) {
+                        ctx.events.levelup_fx.push((col.x, col.y));
+                    }
+                    ctx.events.focus_xp_gain += 2.5;
+                    ctx.events.changed_storage = true;
                 }
             }
         }
@@ -312,49 +312,49 @@ pub(super) fn execute_tend_farm(
 
     if col.work_progress >= 1.4 {
         col.work_progress = 0.0;
-        if let Some(fidx) = col.target_farm_tile.take() {
-            if let Some(fc) = ctx.farms.get_mut(fidx) {
-                fc.reserved_by = None;
-                if fc.stage == CropStage::Untilled {
-                    let has_seed = match fc.crop {
-                        CropKind::Potato => ctx.stock.potato_seeds > 0,
-                        CropKind::Carrot => ctx.stock.carrot_seeds > 0,
-                    };
-                    if has_seed {
-                        match fc.crop {
-                            CropKind::Potato => ctx.stock.potato_seeds -= 1,
-                            CropKind::Carrot => ctx.stock.carrot_seeds -= 1,
-                        }
-                        ctx.events.seed_consume_crops.push(fc.crop);
-                        fc.stage = CropStage::Planted;
-                        fc.growth = 0.04;
-                        if col.add_profession_xp(ProfessionKind::Farmer, 18) {
-                            ctx.events.levelup_fx.push((col.x, col.y));
-                        }
-                        ctx.events.focus_xp_gain += 2.0;
-                        ctx.events.changed_storage = true;
+        if let Some(fidx) = col.target_farm_tile.take()
+            && let Some(fc) = ctx.farms.get_mut(fidx)
+        {
+            fc.reserved_by = None;
+            if fc.stage == CropStage::Untilled {
+                let has_seed = match fc.crop {
+                    CropKind::Potato => ctx.stock.potato_seeds > 0,
+                    CropKind::Carrot => ctx.stock.carrot_seeds > 0,
+                };
+                if has_seed {
+                    match fc.crop {
+                        CropKind::Potato => ctx.stock.potato_seeds -= 1,
+                        CropKind::Carrot => ctx.stock.carrot_seeds -= 1,
                     }
-                } else if fc.stage == CropStage::Mature {
-                    let harvest_item = fc.crop.to_floor_item();
-                    let seed_drop = fc.crop.to_seed_item();
-                    fc.stage = CropStage::Untilled;
-                    fc.growth = 0.0;
-                    col.carrying_item = Some(harvest_item);
-                    col.carry_amount = col.stats.carry_capacity();
-                    col.rebuild_sprite_cache();
-                    ctx.events.drop_events.push((
-                        seed_drop,
-                        col.x + 8.0,
-                        col.y + 6.0,
-                        2 + env.focus_seed_bonus,
-                        false,
-                    ));
-                    if col.add_profession_xp(ProfessionKind::Farmer, 28) {
+                    ctx.events.seed_consume_crops.push(fc.crop);
+                    fc.stage = CropStage::Planted;
+                    fc.growth = 0.04;
+                    if col.add_profession_xp(ProfessionKind::Farmer, 18) {
                         ctx.events.levelup_fx.push((col.x, col.y));
                     }
-                    ctx.events.focus_xp_gain += 3.0;
+                    ctx.events.focus_xp_gain += 2.0;
                     ctx.events.changed_storage = true;
                 }
+            } else if fc.stage == CropStage::Mature {
+                let harvest_item = fc.crop.to_floor_item();
+                let seed_drop = fc.crop.to_seed_item();
+                fc.stage = CropStage::Untilled;
+                fc.growth = 0.0;
+                col.carrying_item = Some(harvest_item);
+                col.carry_amount = col.stats.carry_capacity();
+                col.rebuild_sprite_cache();
+                ctx.events.drop_events.push((
+                    seed_drop,
+                    col.x + 8.0,
+                    col.y + 6.0,
+                    2 + env.focus_seed_bonus,
+                    false,
+                ));
+                if col.add_profession_xp(ProfessionKind::Farmer, 28) {
+                    ctx.events.levelup_fx.push((col.x, col.y));
+                }
+                ctx.events.focus_xp_gain += 3.0;
+                ctx.events.changed_storage = true;
             }
         }
         col.intent = ColonistIntent::Idle;

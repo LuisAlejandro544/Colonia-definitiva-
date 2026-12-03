@@ -198,10 +198,13 @@ pub(super) fn generate_elevation_and_lakes(
             for ox in -3i32..=3 {
                 let nx = cx_t as i32 + ox;
                 let ny = cy_t as i32 + oy;
-                if nx >= 1 && ny >= 1 && (nx as usize) + 1 < gw && (ny as usize) + 1 < gh {
-                    if tiles[ny as usize * gw + nx as usize].kind == TileKind::Earth {
-                        earth_n += 1;
-                    }
+                if nx >= 1
+                    && ny >= 1
+                    && (nx as usize) + 1 < gw
+                    && (ny as usize) + 1 < gh
+                    && tiles[ny as usize * gw + nx as usize].kind == TileKind::Earth
+                {
+                    earth_n += 1;
                 }
             }
         }
@@ -218,7 +221,7 @@ pub(super) fn generate_elevation_and_lakes(
         }
     }
     let (rx_tile, ry_tile) = if !land_candidates.is_empty() {
-        land_candidates.sort_by(|a, b| b.2.cmp(&a.2));
+        land_candidates.sort_by_key(|b| std::cmp::Reverse(b.2));
         let pool_len = (land_candidates.len() / 2).clamp(1, 36);
         let pick = (rng.next_u64() as usize) % pool_len;
         (land_candidates[pick].0, land_candidates[pick].1)

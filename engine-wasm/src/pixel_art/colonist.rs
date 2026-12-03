@@ -291,7 +291,7 @@ pub fn generate_colonist_frame(
 
     let (lhx, lhy, rhx, rhy) = match anim {
         ColonistAnim::Idle => {
-            let sway = if f % 2 == 0 { 0.0 } else { 0.8 };
+            let sway = if f.is_multiple_of(2) { 0.0 } else { 0.8 };
             (cx - 7.5, base_y - 6.0 + sway, cx + 7.5, base_y - 6.0 - sway)
         }
         ColonistAnim::Walk => {

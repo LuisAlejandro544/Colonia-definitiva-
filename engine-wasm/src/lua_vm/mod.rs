@@ -153,6 +153,12 @@ impl LuaVm {
     }
 }
 
+impl Default for LuaVm {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Drop for LuaVm {
     fn drop(&mut self) {
         if !self.state.is_null() {
@@ -291,10 +297,11 @@ end
         // Designar simultáneamente: 3 árboles, 2 parcelas de cultivo y 1 mesa del carpintero
         let mut trees_marked = 0;
         for prop in &world.props.clone() {
-            if prop.kind == PropKind::Tree && trees_marked < 3 {
-                if world.designate_at_world(prop.x, prop.y - 10.0, 1) {
-                    trees_marked += 1;
-                }
+            if prop.kind == PropKind::Tree
+                && trees_marked < 3
+                && world.designate_at_world(prop.x, prop.y - 10.0, 1)
+            {
+                trees_marked += 1;
             }
         }
         assert!(world.set_farm_zone_tile(rx + 1, ry, crate::world::CropKind::Potato));

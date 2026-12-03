@@ -14,54 +14,47 @@ impl World {
             return;
         };
         let cid = col.id;
-        if let Some(iid) = col.target_item_id.take() {
-            if let Some(it) = self.floor_items.iter_mut().find(|i| i.id == iid) {
-                if it.reserved_by == Some(cid) {
-                    it.reserved_by = None;
-                }
-            }
+        if let Some(iid) = col.target_item_id.take()
+            && let Some(it) = self.floor_items.iter_mut().find(|i| i.id == iid)
+            && it.reserved_by == Some(cid)
+        {
+            it.reserved_by = None;
         }
-        if let Some(widx) = col.target_wall_tile.take() {
-            if let Some(wc) = self.walls.get_mut(widx) {
-                if wc.reserved_by == Some(cid) {
-                    wc.reserved_by = None;
-                }
-            }
+        if let Some(widx) = col.target_wall_tile.take()
+            && let Some(wc) = self.walls.get_mut(widx)
+            && wc.reserved_by == Some(cid)
+        {
+            wc.reserved_by = None;
         }
-        if let Some(flidx) = col.target_floor_tile.take() {
-            if let Some(fc) = self.floors.get_mut(flidx) {
-                if fc.reserved_by == Some(cid) {
-                    fc.reserved_by = None;
-                }
-            }
+        if let Some(flidx) = col.target_floor_tile.take()
+            && let Some(fc) = self.floors.get_mut(flidx)
+            && fc.reserved_by == Some(cid)
+        {
+            fc.reserved_by = None;
         }
-        if let Some(bid) = col.target_bench_id.take() {
-            if let Some(b) = self.benches.iter_mut().find(|b| b.id == bid) {
-                if b.reserved_by == Some(cid) {
-                    b.reserved_by = None;
-                }
-            }
+        if let Some(bid) = col.target_bench_id.take()
+            && let Some(b) = self.benches.iter_mut().find(|b| b.id == bid)
+            && b.reserved_by == Some(cid)
+        {
+            b.reserved_by = None;
         }
-        if let Some(fidx) = col.target_farm_tile.take() {
-            if let Some(fc) = self.farm_plots.get_mut(fidx) {
-                if fc.reserved_by == Some(cid) {
-                    fc.reserved_by = None;
-                }
-            }
+        if let Some(fidx) = col.target_farm_tile.take()
+            && let Some(fc) = self.farm_plots.get_mut(fidx)
+            && fc.reserved_by == Some(cid)
+        {
+            fc.reserved_by = None;
         }
-        if let Some(sidx) = col.target_structure_tile.take() {
-            if let Some(sc) = self.structures.get_mut(sidx) {
-                if sc.reserved_by == Some(cid) {
-                    sc.reserved_by = None;
-                }
-            }
+        if let Some(sidx) = col.target_structure_tile.take()
+            && let Some(sc) = self.structures.get_mut(sidx)
+            && sc.reserved_by == Some(cid)
+        {
+            sc.reserved_by = None;
         }
-        if let Some(spidx) = col.target_sapling_tile.take() {
-            if let Some(sp) = self.sapling_plots.get_mut(spidx) {
-                if sp.reserved_by == Some(cid) {
-                    sp.reserved_by = None;
-                }
-            }
+        if let Some(spidx) = col.target_sapling_tile.take()
+            && let Some(sp) = self.sapling_plots.get_mut(spidx)
+            && sp.reserved_by == Some(cid)
+        {
+            sp.reserved_by = None;
         }
         col.target_colonist_id = None;
     }

@@ -86,8 +86,10 @@ pub(super) fn advance_time_and_flora(
         }
     }
     if !promoted_trees.is_empty() {
-        let mut next_pid = world.props.iter().map(|p| p.id).max().unwrap_or(0) + 1;
-        for (idx, (wx, wy, species)) in promoted_trees.into_iter().enumerate() {
+        let start_pid = world.props.iter().map(|p| p.id).max().unwrap_or(0) + 1;
+        for (next_pid, (idx, (wx, wy, species))) in
+            (start_pid..).zip(promoted_trees.into_iter().enumerate())
+        {
             world.props.push(WorldProp {
                 id: next_pid,
                 kind: PropKind::Tree,
@@ -98,7 +100,6 @@ pub(super) fn advance_time_and_flora(
                 sway_phase: (idx as f32 * 1.1) % std::f32::consts::TAU,
                 designated: false,
             });
-            next_pid += 1;
         }
     }
     farm_stage_changed
@@ -106,7 +107,7 @@ pub(super) fn advance_time_and_flora(
 
 /// Emite chispas ambientales desde la hoguera del refugio y los hornos encendidos.
 pub(super) fn emit_camp_sparks(world: &mut World) {
-    if world.tick_count % 14 == 0 {
+    if world.tick_count.is_multiple_of(14) {
         let mut rng = Rng::new(world.seed ^ world.tick_count);
         world.spawn_particle(
             world.refuge_x + (rng.next_f32() - 0.5) * 10.0,
@@ -118,7 +119,7 @@ pub(super) fn emit_camp_sparks(world: &mut World) {
             0.85,
         );
     }
-    if world.tick_count % 18 == 0 && world.built_furnaces_count > 0 {
+    if world.tick_count.is_multiple_of(18) && world.built_furnaces_count > 0 {
         let mut furnace_embers: Vec<(f32, f32)> = Vec::new();
         for (idx, sc) in world.structures.iter().enumerate() {
             if sc.state == StructureState::Furnace {
@@ -196,7 +197,8 @@ pub(super) fn update_morale_aura(
             }
         }
         world.colonists[ci].morale_bonus = best_bonus.min(0.32);
-        if best_bonus >= 0.08 && (world.tick_count + world.colonists[ci].id as u64 * 11) % 68 == 0
+        if best_bonus >= 0.08
+            && (world.tick_count + world.colonists[ci].id as u64 * 11).is_multiple_of(68)
         {
             inspire_fx.push((cx, cy - 30.0));
         }
@@ -231,25 +233,25 @@ pub(super) fn update_relay_targets_and_waypoints(
     positions_charisma: &[(u32, f32, f32, f32, bool)],
 ) {
     let col_count = world.colonists.len();
-    for ci in 0..col_count {
-        if world.colonists[ci].intent == ColonistIntent::RelayOrder {
-            if let Some(tid) = world.colonists[ci].target_colonist_id {
+    for col in &mut world.colonists {
+        if col.intent == ColonistIntent::RelayOrder {
+            if let Some(tid) = col.target_colonist_id {
                 if let Some(&(_, tx, ty, _, confirmed)) =
                     positions_charisma.iter().find(|&&(id, _, _, _, _)| id == tid)
                 {
                     if confirmed {
-                        world.colonists[ci].target_colonist_id = None;
-                        world.colonists[ci].intent = ColonistIntent::Idle;
+                        col.target_colonist_id = None;
+                        col.intent = ColonistIntent::Idle;
                     } else {
-                        world.colonists[ci].target_x = tx;
-                        world.colonists[ci].target_y = ty;
+                        col.target_x = tx;
+                        col.target_y = ty;
                     }
                 } else {
-                    world.colonists[ci].target_colonist_id = None;
-                    world.colonists[ci].intent = ColonistIntent::Idle;
+                    col.target_colonist_id = None;
+                    col.intent = ColonistIntent::Idle;
                 }
             } else {
-                world.colonists[ci].intent = ColonistIntent::Idle;
+                col.intent = ColonistIntent::Idle;
             }
         }
     }

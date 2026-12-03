@@ -33,7 +33,7 @@ impl World {
     pub fn render_to_buffer(&mut self) {
         let w = self.fb_w;
         let h = self.fb_h;
-        for px in self.framebuffer.chunks_exact_mut(4) {
+        for px in self.framebuffer.as_chunks_mut::<4>().0 {
             px[0] = 18;
             px[1] = 44;
             px[2] = 54;

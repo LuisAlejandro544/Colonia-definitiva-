@@ -128,7 +128,7 @@ impl<'a> SimContext<'a> {
         self.active_props
             .iter()
             .find(|&&(id, _, _, _)| id == pid)
-            .map_or(false, |&(_, des, amt, _)| amt > 0 && (!require_designated || des))
+            .is_some_and(|&(_, des, amt, _)| amt > 0 && (!require_designated || des))
     }
 
     pub(super) fn prop_subtype_of(&self, pid: u32) -> u8 {
@@ -148,6 +148,7 @@ impl<'a> SimContext<'a> {
 
 impl World {
     /// Emite una partícula ambiental en el buffer circular fijo de partículas.
+    #[allow(clippy::too_many_arguments)]
     pub fn spawn_particle(
         &mut self,
         x: f32,

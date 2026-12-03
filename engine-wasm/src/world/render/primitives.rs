@@ -4,6 +4,7 @@
 use crate::pixel_art::{rgba, Sprite};
 
 /// Dibuja el contorno perimetral compartido de zonas de almacenamiento, suelos o cultivos.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_zone_border(
     fb: &mut [u8],
     w: usize,
@@ -59,6 +60,7 @@ pub(super) fn draw_zone_border(
 }
 
 /// Blit optimizado en punto fijo 16.16 (sin divisiones ni floor() dentro del bucle interno de píxeles).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn blit_sprite(
     fb: &mut [u8],
     fb_w: usize,
@@ -132,6 +134,7 @@ pub(super) fn blit_sprite(
 }
 
 /// Rellena un rectángulo en coordenadas de mundo con mezcla alfa directa sobre el framebuffer.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn fill_world_rect(
     fb: &mut [u8],
     fb_w: usize,
@@ -174,6 +177,7 @@ pub(super) fn fill_world_rect(
 }
 
 /// Dibuja una elipse punteada de selección o aura de moral en perspectiva 2.5D.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_selection_ring(
     fb: &mut [u8],
     fb_w: usize,
@@ -196,6 +200,7 @@ pub(super) fn draw_selection_ring(
 }
 
 /// Dibuja la corona dorada en pixel art sobre la cabeza del Líder elegido por la colonia.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_leader_crown(
     fb: &mut [u8],
     fb_w: usize,

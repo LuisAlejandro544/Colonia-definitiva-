@@ -39,7 +39,7 @@ pub(super) fn execute_build_wall(
             if wc.progress >= 1.35 {
                 let (new_state, consumed) = match wc.state {
                     WallState::WoodBlueprint => {
-                        let carrying_wood = col.carrying_item.map_or(false, |k| k.is_wood());
+                        let carrying_wood = col.carrying_item.is_some_and(|k| k.is_wood());
                         let ok = if carrying_wood && col.carry_amount >= WOOD_WALL_COST {
                             col.carry_amount -= WOOD_WALL_COST;
                             if col.carry_amount <= 0 {
@@ -221,7 +221,7 @@ pub(super) fn execute_build_bench(
             if bench.build_progress >= 1.5 {
                 let consumed = match bench.kind {
                     BenchKind::Carpenter => {
-                        let carrying_wood = col.carrying_item.map_or(false, |k| k.is_wood());
+                        let carrying_wood = col.carrying_item.is_some_and(|k| k.is_wood());
                         if carrying_wood && col.carry_amount >= WOOD_BENCH_COST {
                             col.carry_amount -= WOOD_BENCH_COST;
                             if col.carry_amount <= 0 {
@@ -309,7 +309,7 @@ pub(super) fn execute_craft_bench(
     let is_mason_bench = col
         .target_bench_id
         .and_then(|bid| ctx.benches.iter().find(|b| b.id == bid))
-        .map_or(false, |b| b.kind == BenchKind::Mason);
+        .is_some_and(|b| b.kind == BenchKind::Mason);
     let prof_level = if is_mason_bench {
         col.profession_level(ProfessionKind::Mason)
             .max(col.profession_level(ProfessionKind::Builder))

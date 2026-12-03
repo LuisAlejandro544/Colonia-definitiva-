@@ -136,16 +136,14 @@ impl World {
         };
         let mut changed = false;
         for idx in targets {
-            if self.farm_plots[idx].crop != crop || !apply_connected {
-                if self.farm_plots[idx].crop != crop {
-                    self.farm_plots[idx].crop = crop;
-                    if self.farm_plots[idx].stage != CropStage::Untilled {
-                        self.farm_plots[idx].stage = CropStage::Untilled;
-                        self.farm_plots[idx].growth = 0.0;
-                    }
-                    self.farm_plots[idx].reserved_by = None;
-                    changed = true;
+            if self.farm_plots[idx].crop != crop {
+                self.farm_plots[idx].crop = crop;
+                if self.farm_plots[idx].stage != CropStage::Untilled {
+                    self.farm_plots[idx].stage = CropStage::Untilled;
+                    self.farm_plots[idx].growth = 0.0;
                 }
+                self.farm_plots[idx].reserved_by = None;
+                changed = true;
             }
         }
         if changed {

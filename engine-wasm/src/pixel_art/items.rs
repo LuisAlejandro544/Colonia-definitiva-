@@ -119,7 +119,7 @@ pub fn generate_sticks_48() -> Sprite {
 
 /// Genera 3 tipos de Objetos / Recursos recolectables en 48x48 (Madera base, Piedra mineral, Frutos).
 pub fn generate_resource_48(kind: u8) -> Sprite {
-    if kind % 3 == 0 {
+    if kind.is_multiple_of(3) {
         return generate_wood_48(0);
     }
     let mut sp = Sprite::new(48, 48);
@@ -297,11 +297,11 @@ pub fn generate_ore_vein_48(seed: u64, variant: u8) -> Sprite {
     sp.fill_ellipse(22.0, 21.0, 6.0, 5.0, rock_hi);
     sp.fill_ellipse(29.0, 27.0, 4.0, 3.2, rock_hi);
 
-    let vein_count = if variant % 3 == 0 { 11 } else { 8 };
+    let vein_count = if variant.is_multiple_of(3) { 11 } else { 8 };
     for _ in 0..vein_count {
         let vx = rng.range_i32(13, 34);
         let vy = rng.range_i32(18, 36);
-        let vw = if variant % 3 == 0 { 4 } else { 3 };
+        let vw = if variant.is_multiple_of(3) { 4 } else { 3 };
         sp.fill_rect(vx, vy, vw, 3, ore_dark);
         sp.set(vx + 1, vy, ore_bright);
         if rng.next_f32() > 0.45 {

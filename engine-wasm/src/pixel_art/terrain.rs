@@ -183,7 +183,7 @@ pub fn generate_stone_tile_64(seed: u64, variant: u8) -> Sprite {
             };
 
             if grain > 0.94 && crack >= 0.05 {
-                c = if variant % 2 == 0 {
+                c = if variant.is_multiple_of(2) {
                     rgba(176, 178, 152, 255)
                 } else {
                     rgba(96, 124, 92, 255)
@@ -194,7 +194,7 @@ pub fn generate_stone_tile_64(seed: u64, variant: u8) -> Sprite {
     }
 
     for x in 0..64 {
-        if hash2d(x, 0, vseed) % 3 != 0 {
+        if !hash2d(x, 0, vseed).is_multiple_of(3) {
             sp.set(x, 0, rgba(156, 165, 168, 120));
         }
     }
@@ -412,7 +412,7 @@ pub fn generate_refuge_64(frame: usize) -> Sprite {
     sp.fill_ellipse(32.0, 19.0, 16.0, 6.0, rgba(184, 104, 68, 255));
 
     sp.fill_ellipse(32.0, 47.0, 7.0, 4.0, rgba(44, 34, 30, 255));
-    let fshift = if frame % 2 == 0 { -1.0 } else { 1.0 };
+    let fshift = if frame.is_multiple_of(2) { -1.0 } else { 1.0 };
     sp.fill_ellipse(32.0 + fshift * 0.5, 45.0, 4.5, 5.0, rgba(224, 106, 42, 255));
     sp.fill_ellipse(32.0 - fshift * 0.4, 44.0, 2.8, 3.6, rgba(248, 202, 92, 255));
     sp.set(32, 38 - (frame % 2) as i32, rgba(255, 236, 154, 255));

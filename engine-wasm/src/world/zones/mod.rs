@@ -31,11 +31,11 @@ impl World {
     pub(super) fn has_blocking_structure_or_sapling(&self, idx: usize) -> bool {
         self.structures
             .get(idx)
-            .map_or(false, |s| s.state != StructureState::None)
+            .is_some_and(|s| s.state != StructureState::None)
             || self
                 .sapling_plots
                 .get(idx)
-                .map_or(false, |sp| sp.active)
+                .is_some_and(|sp| sp.active)
     }
 
     /// Devuelve el nombre del bioma regional bajo la cámara actual.

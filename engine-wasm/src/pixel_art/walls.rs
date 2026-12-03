@@ -4,6 +4,7 @@
 use super::{rgba, Sprite};
 
 /// Traza un tronco horizontal cilíndrico con curvatura 3D y tono configurable (corona vs cara frontal).
+#[allow(clippy::too_many_arguments)]
 fn draw_cylindrical_h_log(
     sp: &mut Sprite,
     x0: i32,
@@ -63,9 +64,7 @@ fn draw_cylindrical_h_log(
                 }
             } else if norm < 0.54 {
                 if wave { bark_mid } else { bark_warm }
-            } else if norm >= 0.78 {
-                bark_dark
-            } else if wave {
+            } else if norm >= 0.78 || wave {
                 bark_dark
             } else if groove {
                 bark_warm
@@ -146,9 +145,7 @@ fn draw_cylindrical_v_log(
                 }
             } else if norm < 0.58 {
                 if wave { bark_mid } else { bark_warm }
-            } else if norm >= 0.80 {
-                bark_dark
-            } else if wave {
+            } else if norm >= 0.80 || wave {
                 bark_dark
             } else if groove {
                 bark_warm
@@ -748,7 +745,7 @@ pub fn generate_furnace_64(built: bool, frame: usize) -> Sprite {
     sp.fill_rect(25, 10, 14, 10, stone_mid);
     sp.fill_rect(23, 8, 18, 3, stone_hi);
     // Humo sutil animado
-    let sx = if frame % 2 == 0 { 30.0 } else { 33.0 };
+    let sx = if frame.is_multiple_of(2) { 30.0 } else { 33.0 };
     sp.fill_ellipse(sx, 5.0, 4.0, 2.5, rgba(164, 170, 178, 130));
 
     // Cuerpo de ladrillo de piedra del horno
@@ -762,7 +759,7 @@ pub fn generate_furnace_64(built: bool, frame: usize) -> Sprite {
     // Boca arqueada con fuego vivo
     sp.fill_rect(23, 35, 18, 15, soot);
     sp.fill_ellipse(32.0, 35.0, 9.0, 4.0, soot);
-    let fshift = if frame % 2 == 0 { -1.0 } else { 1.0 };
+    let fshift = if frame.is_multiple_of(2) { -1.0 } else { 1.0 };
     sp.fill_ellipse(32.0 + fshift * 0.5, 44.0, 6.2, 5.2, flame_outer);
     sp.fill_ellipse(32.0 - fshift * 0.4, 45.0, 3.6, 3.2, flame_core);
 

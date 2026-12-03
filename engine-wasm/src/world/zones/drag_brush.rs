@@ -67,30 +67,30 @@ impl World {
             }
             changed = true;
         }
-        if let Some(sc) = self.structures.get_mut(idx) {
-            if sc.state != StructureState::None {
-                let st = sc.state;
-                *sc = StructureCell::default();
-                if self.selected_structure_tile == Some(idx) {
-                    self.selected_structure_tile = None;
-                }
-                if st == StructureState::Furnace {
-                    self.spawn_floor_item(FloorItemKind::FurnaceItem, wx, wy, 1, false);
-                } else if st == StructureState::Statue {
-                    self.spawn_floor_item(FloorItemKind::StatueItem, wx, wy, 1, false);
-                }
-                changed = true;
+        if let Some(sc) = self.structures.get_mut(idx)
+            && sc.state != StructureState::None
+        {
+            let st = sc.state;
+            *sc = StructureCell::default();
+            if self.selected_structure_tile == Some(idx) {
+                self.selected_structure_tile = None;
             }
+            if st == StructureState::Furnace {
+                self.spawn_floor_item(FloorItemKind::FurnaceItem, wx, wy, 1, false);
+            } else if st == StructureState::Statue {
+                self.spawn_floor_item(FloorItemKind::StatueItem, wx, wy, 1, false);
+            }
+            changed = true;
         }
-        if let Some(sp) = self.sapling_plots.get_mut(idx) {
-            if sp.active {
-                let was_planted = sp.planted;
-                *sp = SaplingCell::default();
-                if was_planted {
-                    self.spawn_floor_item(FloorItemKind::TreeSapling, wx, wy, 1, false);
-                }
-                changed = true;
+        if let Some(sp) = self.sapling_plots.get_mut(idx)
+            && sp.active
+        {
+            let was_planted = sp.planted;
+            *sp = SaplingCell::default();
+            if was_planted {
+                self.spawn_floor_item(FloorItemKind::TreeSapling, wx, wy, 1, false);
             }
+            changed = true;
         }
         if changed {
             self.recount_storage_totals();

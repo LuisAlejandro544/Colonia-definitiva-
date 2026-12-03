@@ -20,47 +20,41 @@ pub(super) fn release_col_reservations(col: &mut Colonist, ctx: &mut SimContext<
     if let Some(iid) = col.target_item_id.take() {
         ctx.events.release_item_ids.push(iid);
     }
-    if let Some(widx) = col.target_wall_tile.take() {
-        if let Some(wc) = ctx.walls.get_mut(widx) {
-            if wc.reserved_by == Some(col.id) {
-                wc.reserved_by = None;
-            }
-        }
+    if let Some(widx) = col.target_wall_tile.take()
+        && let Some(wc) = ctx.walls.get_mut(widx)
+        && wc.reserved_by == Some(col.id)
+    {
+        wc.reserved_by = None;
     }
-    if let Some(flidx) = col.target_floor_tile.take() {
-        if let Some(fl) = ctx.floors.get_mut(flidx) {
-            if fl.reserved_by == Some(col.id) {
-                fl.reserved_by = None;
-            }
-        }
+    if let Some(flidx) = col.target_floor_tile.take()
+        && let Some(fl) = ctx.floors.get_mut(flidx)
+        && fl.reserved_by == Some(col.id)
+    {
+        fl.reserved_by = None;
     }
-    if let Some(bid) = col.target_bench_id.take() {
-        if let Some(b) = ctx.benches.iter_mut().find(|b| b.id == bid) {
-            if b.reserved_by == Some(col.id) {
-                b.reserved_by = None;
-            }
-        }
+    if let Some(bid) = col.target_bench_id.take()
+        && let Some(b) = ctx.benches.iter_mut().find(|b| b.id == bid)
+        && b.reserved_by == Some(col.id)
+    {
+        b.reserved_by = None;
     }
-    if let Some(fidx) = col.target_farm_tile.take() {
-        if let Some(fc) = ctx.farms.get_mut(fidx) {
-            if fc.reserved_by == Some(col.id) {
-                fc.reserved_by = None;
-            }
-        }
+    if let Some(fidx) = col.target_farm_tile.take()
+        && let Some(fc) = ctx.farms.get_mut(fidx)
+        && fc.reserved_by == Some(col.id)
+    {
+        fc.reserved_by = None;
     }
-    if let Some(sidx) = col.target_structure_tile.take() {
-        if let Some(sc) = ctx.structures.get_mut(sidx) {
-            if sc.reserved_by == Some(col.id) {
-                sc.reserved_by = None;
-            }
-        }
+    if let Some(sidx) = col.target_structure_tile.take()
+        && let Some(sc) = ctx.structures.get_mut(sidx)
+        && sc.reserved_by == Some(col.id)
+    {
+        sc.reserved_by = None;
     }
-    if let Some(spidx) = col.target_sapling_tile.take() {
-        if let Some(sp) = ctx.saplings.get_mut(spidx) {
-            if sp.reserved_by == Some(col.id) {
-                sp.reserved_by = None;
-            }
-        }
+    if let Some(spidx) = col.target_sapling_tile.take()
+        && let Some(sp) = ctx.saplings.get_mut(spidx)
+        && sp.reserved_by == Some(col.id)
+    {
+        sp.reserved_by = None;
     }
     col.target_colonist_id = None;
 }
@@ -297,7 +291,7 @@ pub(super) fn handle_pre_execution(
             col.anim_time += dt * 2.0;
             col.energy =
                 (col.energy + dt * 0.16 * mults.stat_sleep * env.comfort_recovery_mult).min(1.0);
-            if (env.tick_now + col.id as u64 * 17) % 42 == 0 {
+            if (env.tick_now + col.id as u64 * 17).is_multiple_of(42) {
                 ctx.events.sleep_zzz_fx.push((col.x - 10.0, col.y - 24.0));
             }
             if col.energy >= 0.99 {
@@ -519,17 +513,15 @@ fn validate_active_target(col: &mut Colonist, ctx: &mut SimContext<'_>) -> bool 
     if matches!(
         col.intent,
         ColonistIntent::GatherWood | ColonistIntent::GatherStone | ColonistIntent::CutShrub
-    ) {
-        if let Some(pid) = col.target_prop_id {
-            if !ctx.is_prop_ready(pid, true) {
-                col.target_prop_id = None;
-                col.work_progress = 0.0;
-                col.stuck_timer = 0.0;
-                col.intent = ColonistIntent::Idle;
-                col.anim = ColonistAnim::Idle;
-                return false;
-            }
-        }
+    ) && let Some(pid) = col.target_prop_id
+        && !ctx.is_prop_ready(pid, true)
+    {
+        col.target_prop_id = None;
+        col.work_progress = 0.0;
+        col.stuck_timer = 0.0;
+        col.intent = ColonistIntent::Idle;
+        col.anim = ColonistAnim::Idle;
+        return false;
     }
 
     if col.intent == ColonistIntent::BuildWall {
@@ -539,7 +531,7 @@ fn validate_active_target(col: &mut Colonist, ctx: &mut SimContext<'_>) -> bool 
             .map(|w| w.state);
         let has_mat = match wall_st {
             Some(WallState::WoodBlueprint) => {
-                (col.carrying_item.map_or(false, |k| k.is_wood())
+                (col.carrying_item.is_some_and(|k| k.is_wood())
                     && col.carry_amount >= WOOD_WALL_COST)
                     || ctx.stock.wood >= WOOD_WALL_COST
             }
@@ -562,7 +554,7 @@ fn validate_active_target(col: &mut Colonist, ctx: &mut SimContext<'_>) -> bool 
         let valid = col
             .target_floor_tile
             .and_then(|idx| ctx.floors.get(idx))
-            .map_or(false, |f| f.state == FloorState::WoodPlankBlueprint);
+            .is_some_and(|f| f.state == FloorState::WoodPlankBlueprint);
         let has_planks = (col.carrying_item == Some(FloorItemKind::Plank)
             && col.carry_amount >= PLANK_FLOOR_COST)
             || ctx.stock.planks >= PLANK_FLOOR_COST;
@@ -583,7 +575,7 @@ fn validate_active_target(col: &mut Colonist, ctx: &mut SimContext<'_>) -> bool 
             .map(|b| b.kind);
         let has_mat = match target_kind {
             Some(BenchKind::Carpenter) => {
-                (col.carrying_item.map_or(false, |k| k.is_wood())
+                (col.carrying_item.is_some_and(|k| k.is_wood())
                     && col.carry_amount >= WOOD_BENCH_COST)
                     || ctx.stock.wood >= WOOD_BENCH_COST
             }
@@ -604,7 +596,7 @@ fn validate_active_target(col: &mut Colonist, ctx: &mut SimContext<'_>) -> bool 
         let valid = col
             .target_bench_id
             .and_then(|bid| ctx.benches.iter().find(|b| b.id == bid))
-            .map_or(false, |b| {
+            .is_some_and(|b| {
                 let need = b.active_recipe.ingredient_cost();
                 let has_ing = match b.active_recipe {
                     CraftRecipe::Planks => ctx.stock.wood >= need,
@@ -648,7 +640,7 @@ fn validate_active_target(col: &mut Colonist, ctx: &mut SimContext<'_>) -> bool 
         let valid = col
             .target_sapling_tile
             .and_then(|idx| ctx.saplings.get(idx))
-            .map_or(false, |sp| sp.active && !sp.planted);
+            .is_some_and(|sp| sp.active && !sp.planted);
         let has_sapling = (col.carrying_item == Some(FloorItemKind::TreeSapling)
             && col.carry_amount >= 1)
             || ctx.stock.tree_saplings > 0;
@@ -662,7 +654,7 @@ fn validate_active_target(col: &mut Colonist, ctx: &mut SimContext<'_>) -> bool 
         let valid = col
             .target_farm_tile
             .and_then(|idx| ctx.farms.get(idx))
-            .map_or(false, |f| {
+            .is_some_and(|f| {
                 f.active && matches!(f.stage, CropStage::Untilled | CropStage::Mature)
             });
         if !valid {

@@ -44,6 +44,7 @@ fn blit_into(dst: &mut [u8], dst_w: usize, dst_h: usize, sp: &Sprite, dx: usize,
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_box(
     dst: &mut [u8],
     dst_w: usize,
@@ -84,7 +85,7 @@ pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
     let w = 592usize;
     let h = 848usize;
     let mut buf = vec![0u8; w * h * 4];
-    for px in buf.chunks_exact_mut(4) {
+    for px in buf.as_chunks_mut::<4>().0 {
         px[0] = 20;
         px[1] = 24;
         px[2] = 24;
@@ -117,10 +118,10 @@ pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
     }
 
     // Fila 3: 2 Refugio (64x64) + 3 Arbustos (48x48) + 3 Recursos (48x48)
-    for i in 0..2 {
+    for (i, sp) in atlas.refuge.iter().enumerate().take(2) {
         let x = 16 + i * 70;
         draw_box(&mut buf, w, x - 1, 167, 66, 66, cell_border, cell_bg);
-        blit_into(&mut buf, w, h, &atlas.refuge[i], x, 168);
+        blit_into(&mut buf, w, h, sp, x, 168);
     }
     for i in 0..3 {
         let x = 162 + i * 56;
@@ -133,17 +134,17 @@ pub fn export_atlas_png(seed: u64, atlas: &PixelAtlas) -> Vec<u8> {
     }
 
     // Fila 4: Herramientas 48x48 (Pala, Pico, Espada, Hacha, Azada, Cincel) + Palos + Maderas de biomas
-    for i in 0..5.min(atlas.tools.len()) {
+    for (i, sp) in atlas.tools.iter().enumerate().take(5) {
         let x = 16 + i * 62;
         draw_box(&mut buf, w, x - 1, 245, 50, 50, cell_border, cell_bg);
-        blit_into(&mut buf, w, h, &atlas.tools[i], x, 246);
+        blit_into(&mut buf, w, h, sp, x, 246);
     }
     draw_box(&mut buf, w, 331, 245, 50, 50, cell_border, cell_bg);
     blit_into(&mut buf, w, h, &atlas.stick_item, 332, 246);
-    for m in 1..4 {
+    for (m, sp) in atlas.wood_items.iter().enumerate().take(4).skip(1) {
         let mx = 332 + m * 56;
         draw_box(&mut buf, w, mx - 1, 245, 50, 50, cell_border, cell_bg);
-        blit_into(&mut buf, w, h, &atlas.wood_items[m], mx, 246);
+        blit_into(&mut buf, w, h, sp, mx, 246);
     }
 
     // Filas 5 y 6: Colonos Humanos Procedurales 48x48 con herramientas y carga en mano
@@ -327,7 +328,7 @@ pub fn export_world_map_png(world: &World) -> Vec<u8> {
             } else if world
                 .sapling_plots
                 .get(idx_cell)
-                .map_or(false, |s| s.active)
+                .is_some_and(|s| s.active)
             {
                 col = rgba(102, 184, 86, 255);
             }

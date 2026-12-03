@@ -52,17 +52,17 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                 if item.reserved_by.is_some() {
                     continue;
                 }
-                if let Some(wt) = wanted_tool {
-                    if it_tool != wt {
-                        continue;
-                    }
+                if let Some(wt) = wanted_tool
+                    && it_tool != wt
+                {
+                    continue;
                 }
                 let d2 = (item.x - x).powi(2) + (item.y - y).powi(2);
                 let d2_ref = (item.x - w.refuge_x).powi(2) + (item.y - w.refuge_y).powi(2);
                 if d2 > max_r2 && d2_ref > max_r2 {
                     continue;
                 }
-                if best.map_or(true, |(bd2, _, _, _)| d2 < bd2) {
+                if best.is_none_or(|(bd2, _, _, _)| d2 < bd2) {
                     best = Some((d2, item.id, item.x, item.y));
                 }
             }
@@ -80,7 +80,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                 if d2 > max_r2 && d2_ref > max_r2 {
                     continue;
                 }
-                if best.map_or(true, |(bd2, _, _, _)| d2 < bd2) {
+                if best.is_none_or(|(bd2, _, _, _)| d2 < bd2) {
                     best = Some((d2, item.id, item.x, item.y));
                 }
             }
@@ -102,7 +102,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                 let wx = (gx as f32 + 0.5) * TILE_SIZE as f32;
                 let wy = (gy as f32 + 0.5) * TILE_SIZE as f32;
                 let d2 = (wx - x).powi(2) + (wy - y).powi(2);
-                if best.map_or(true, |(bd2, _, _, _)| d2 < bd2) {
+                if best.is_none_or(|(bd2, _, _, _)| d2 < bd2) {
                     best = Some((d2, (idx + 1) as u32, wx, wy));
                 }
             }
@@ -119,7 +119,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                 let wx = (gx as f32 + 0.5) * TILE_SIZE as f32;
                 let wy = (gy as f32 + 0.5) * TILE_SIZE as f32;
                 let d2 = (wx - x).powi(2) + (wy - y).powi(2);
-                if best.map_or(true, |(bd2, _, _, _)| d2 < bd2) {
+                if best.is_none_or(|(bd2, _, _, _)| d2 < bd2) {
                     best = Some((d2, (idx + 1) as u32, wx, wy));
                 }
             }
@@ -154,7 +154,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                     }
                 }
                 let d2 = (b.x - x).powi(2) + (b.y - y).powi(2);
-                if best.map_or(true, |(bd2, _, _, _)| d2 < bd2) {
+                if best.is_none_or(|(bd2, _, _, _)| d2 < bd2) {
                     best = Some((d2, b.id, b.x, b.y));
                 }
             }
@@ -182,7 +182,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                     continue;
                 }
                 let d2 = (b.x - x).powi(2) + (b.y - y).powi(2);
-                if best.map_or(true, |(bd2, _, _, _)| d2 < bd2) {
+                if best.is_none_or(|(bd2, _, _, _)| d2 < bd2) {
                     best = Some((d2, b.id, b.x, b.y));
                 }
             }
@@ -213,7 +213,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                 let wx = (gx as f32 + 0.5) * TILE_SIZE as f32;
                 let wy = (gy as f32 + 0.5) * TILE_SIZE as f32;
                 let d2 = (wx - x).powi(2) + (wy - y).powi(2);
-                if best.map_or(true, |(bd2, _, _, _)| d2 < bd2) {
+                if best.is_none_or(|(bd2, _, _, _)| d2 < bd2) {
                     best = Some((d2, (idx + 1) as u32, wx, wy));
                 }
             }
@@ -236,7 +236,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                 let wx = (gx as f32 + 0.5) * TILE_SIZE as f32;
                 let wy = (gy as f32 + 0.5) * TILE_SIZE as f32;
                 let d2 = (wx - x).powi(2) + (wy - y).powi(2);
-                if best.map_or(true, |(bd2, _, _, _)| d2 < bd2) {
+                if best.is_none_or(|(bd2, _, _, _)| d2 < bd2) {
                     best = Some((d2, (idx + 1) as u32, wx, wy));
                 }
             }
@@ -274,7 +274,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                     continue;
                 }
                 let d2 = (c.x - x).powi(2) + (c.y - y).powi(2);
-                if best.map_or(true, |(bd2, _, _, _)| d2 < bd2) {
+                if best.is_none_or(|(bd2, _, _, _)| d2 < bd2) {
                     best = Some((d2, c.id, c.x, c.y));
                 }
             }
@@ -343,7 +343,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                 .count() as f32;
             let crowd_penalty = (1.0 + targeted_by * 5.0).powi(2);
             let score = ((prop.x - x).powi(2) + (prop.y - y).powi(2)) * crowd_penalty;
-            if best.map_or(true, |(bd2, _, _, _)| score < bd2) {
+            if best.is_none_or(|(bd2, _, _, _)| score < bd2) {
                 best = Some((score, prop.id, prop.x, prop.y));
             }
         }

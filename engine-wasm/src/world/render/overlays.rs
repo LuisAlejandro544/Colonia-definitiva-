@@ -51,7 +51,7 @@ pub(super) fn render_drag_preview(world: &mut World, view: &RenderView) {
         let not_sea = world.tiles[idx].kind != TileKind::Sea;
         let is_earth = world.tiles[idx].kind == TileKind::Earth;
         let valid = match dp.tool_code {
-            2 | 3 | 4 | 5 => true,
+            2..=5 => true,
             8 => {
                 not_sea
                     && world.floors[idx].state == FloorState::None
@@ -155,7 +155,7 @@ pub(super) fn render_particles_and_atmosphere(world: &mut World, view: &RenderVi
         let mr = ((inv + tint * 0.65) * 256.0) as u32;
         let mg = ((inv + tint * 0.72) * 256.0) as u32;
         let mb = ((inv + tint * 1.10) * 256.0) as u32;
-        for px in world.framebuffer.chunks_exact_mut(4) {
+        for px in world.framebuffer.as_chunks_mut::<4>().0 {
             px[0] = ((px[0] as u32 * mr) >> 8) as u8;
             px[1] = ((px[1] as u32 * mg) >> 8) as u8;
             let b = (px[2] as u32 * mb) >> 8;

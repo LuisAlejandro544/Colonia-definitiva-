@@ -150,9 +150,7 @@ impl FocusTreeState {
         if self.active_node.is_none() && self.auto_enabled {
             self.pick_auto_next();
         }
-        let Some(nid) = self.active_node else {
-            return None;
-        };
+        let nid = self.active_node?;
         let Some(def) = FOCUS_NODES.get(nid as usize) else {
             self.active_node = None;
             return None;
@@ -250,7 +248,7 @@ impl World {
                         + c.stats.speed as i32
                 }
             };
-            if score > best_score || (score == best_score && best_id.map_or(true, |bid| c.id < bid))
+            if score > best_score || (score == best_score && best_id.is_none_or(|bid| c.id < bid))
             {
                 best_score = score;
                 best_id = Some(c.id);

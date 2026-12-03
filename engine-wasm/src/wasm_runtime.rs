@@ -67,6 +67,9 @@ pub fn wasm_call_lua_pfunc(f: usize, l: usize, ud: usize) {
 const ALLOC_HEADER: usize = 16;
 
 /// Asignador de memoria C para Lua 5.5.1 respaldado por el asignador global de Rust.
+///
+/// # Safety
+/// El llamador debe respetar las invariantes de asignación C estándar y liberar el puntero devuelto mediante `rust_free` o `rust_realloc`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rust_alloc(size: usize) -> *mut u8 {
     let total = size.max(1) + ALLOC_HEADER;
@@ -82,6 +85,9 @@ pub unsafe extern "C" fn rust_alloc(size: usize) -> *mut u8 {
 }
 
 /// Libera un bloque asignado previamente con `rust_alloc` o `rust_realloc`.
+///
+/// # Safety
+/// Si `ptr` no es nulo, debe haber sido devuelto por `rust_alloc` o `rust_realloc` y no haberse liberado antes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rust_free(ptr: *mut u8) {
     if ptr.is_null() {
@@ -96,6 +102,9 @@ pub unsafe extern "C" fn rust_free(ptr: *mut u8) {
 }
 
 /// Redimensiona un bloque de memoria C conservando la cabecera de tamaño.
+///
+/// # Safety
+/// Si `ptr` no es nulo, debe provenir de `rust_alloc` o `rust_realloc` y seguir siendo válido.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rust_realloc(ptr: *mut u8, new_size: usize) -> *mut u8 {
     if ptr.is_null() {
@@ -116,12 +125,18 @@ pub unsafe extern "C" fn rust_realloc(ptr: *mut u8, new_size: usize) -> *mut u8 
 }
 
 /// Aborta de forma controlada si Lua C dispara una condición irrecuperable.
+///
+/// # Safety
+/// Solo debe invocarse desde código C de Lua cuando no es posible continuar la ejecución.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rust_abort() -> ! {
     panic!("Lua abort en sandbox WASM");
 }
 
 /// Recibe cadenas impresas desde C/Lua y las reenvía a la consola del editor Lua.
+///
+/// # Safety
+/// Si `s` no es nulo y `len > 0`, `s` debe apuntar a al menos `len` bytes válidos y legibles.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rust_lua_log(s: *const u8, len: usize) {
     if s.is_null() || len == 0 {
