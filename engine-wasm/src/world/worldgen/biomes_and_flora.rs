@@ -213,7 +213,7 @@ pub(super) fn populate_world_props(
                         x: px,
                         y: py,
                         amount: 4,
-                        sway_phase: rng.next_f32() * 6.28,
+                        sway_phase: rng.next_f32() * std::f32::consts::TAU,
                         designated: false,
                     });
                     next_prop_id += 1;
@@ -254,7 +254,7 @@ pub(super) fn populate_world_props(
                         x: px,
                         y: py,
                         amount: 4,
-                        sway_phase: rng.next_f32() * 6.28,
+                        sway_phase: rng.next_f32() * std::f32::consts::TAU,
                         designated: false,
                     });
                     next_prop_id += 1;
@@ -293,7 +293,7 @@ pub(super) fn populate_world_props(
                         x: px,
                         y: py,
                         amount: if shrub_species == 0 { 10 } else { 4 },
-                        sway_phase: rng.next_f32() * 6.28,
+                        sway_phase: rng.next_f32() * std::f32::consts::TAU,
                         designated: false,
                     });
                     next_prop_id += 1;

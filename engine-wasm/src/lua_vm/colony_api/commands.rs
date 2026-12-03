@@ -113,7 +113,7 @@ pub(super) unsafe extern "C" fn lua_colony_command(L: *mut lua_State) -> c_int {
                     return;
                 }
                 let widx = (target_id - 1) as usize;
-                let ok = w.walls.get_mut(widx).map_or(false, |wc| {
+                let ok = w.walls.get_mut(widx).is_some_and(|wc| {
                     if matches!(
                         wc.state,
                         WallState::WoodBlueprint | WallState::DoorBlueprint
@@ -147,7 +147,7 @@ pub(super) unsafe extern "C" fn lua_colony_command(L: *mut lua_State) -> c_int {
                     return;
                 }
                 let flidx = (target_id - 1) as usize;
-                let ok = w.floors.get_mut(flidx).map_or(false, |fc| {
+                let ok = w.floors.get_mut(flidx).is_some_and(|fc| {
                     if fc.state == FloorState::WoodPlankBlueprint && fc.reserved_by.is_none() {
                         fc.reserved_by = Some(cid);
                         true
@@ -185,7 +185,7 @@ pub(super) unsafe extern "C" fn lua_colony_command(L: *mut lua_State) -> c_int {
                     .benches
                     .iter_mut()
                     .find(|b| b.id == target_id)
-                    .map_or(false, |b| {
+                    .is_some_and(|b| {
                         if b.state == wanted_state && b.reserved_by.is_none() {
                             b.reserved_by = Some(cid);
                             true
@@ -215,7 +215,7 @@ pub(super) unsafe extern "C" fn lua_colony_command(L: *mut lua_State) -> c_int {
                     return;
                 }
                 let sidx = (target_id - 1) as usize;
-                let ok = w.structures.get_mut(sidx).map_or(false, |sc| {
+                let ok = w.structures.get_mut(sidx).is_some_and(|sc| {
                     if matches!(
                         sc.state,
                         StructureState::FurnaceBlueprint | StructureState::StatueBlueprint
@@ -249,7 +249,7 @@ pub(super) unsafe extern "C" fn lua_colony_command(L: *mut lua_State) -> c_int {
                     return;
                 }
                 let spidx = (target_id - 1) as usize;
-                let ok = w.sapling_plots.get_mut(spidx).map_or(false, |sp| {
+                let ok = w.sapling_plots.get_mut(spidx).is_some_and(|sp| {
                     if sp.active && !sp.planted && sp.reserved_by.is_none() {
                         sp.reserved_by = Some(cid);
                         true
@@ -279,7 +279,7 @@ pub(super) unsafe extern "C" fn lua_colony_command(L: *mut lua_State) -> c_int {
                     return;
                 }
                 let fidx = (target_id - 1) as usize;
-                let ok = w.farm_plots.get_mut(fidx).map_or(false, |fc| {
+                let ok = w.farm_plots.get_mut(fidx).is_some_and(|fc| {
                     if fc.active
                         && matches!(fc.stage, CropStage::Untilled | CropStage::Mature)
                         && fc.reserved_by.is_none()
@@ -313,7 +313,7 @@ pub(super) unsafe extern "C" fn lua_colony_command(L: *mut lua_State) -> c_int {
                 let dx = tx - hx;
                 let dy = ty - hy;
                 let d = (dx * dx + dy * dy).sqrt();
-                let (clamped_x, clamped_y) = if d > COLONIST_WANDER_RADIUS && d > 0.001 {
+                let (clamped_x, clamped_y) = if d > COLONIST_WANDER_RADIUS {
                     let s = COLONIST_WANDER_RADIUS / d;
                     (hx + dx * s, hy + dy * s)
                 } else {
