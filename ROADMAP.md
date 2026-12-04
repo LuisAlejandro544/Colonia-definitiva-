@@ -118,8 +118,19 @@ Plan de evolución por hitos del motor de colonia autónoma en **Rust WASM + Lua
 
 ---
 
-## Fase 9 — Próximos Hitos
+## Fase 9 — Ríos, Sed, Tala Realista, Mesas Orientables, Logística Física y OPFS (Completada)
+
+- [x] **Tala realista de árboles (`tasks_gather.rs`)**: Los árboles maduros solo sueltan la madera (`5` / `6` con Hacha) y `1` brote replantable al caer en el golpe final, manteniendo la extracción progresiva por golpe únicamente en vetas de roca y carbón.
+- [x] **Ríos de agua dulce (`TileKind::River`) e hidratación de colonos**: Generación de cauces de río sobre tierra firme, atributo `hydration` con desgaste continuo y búsqueda autónoma del río más cercano (`ColonistIntent::DrinkWater`) en Lua 5.5.1 + HUD e inspector.
+- [x] **Mesas de Carpintero y Cantero orientables en 4 direcciones (`Sur`, `Este`, `Norte`, `Oeste`)**: Rotación previa al emplazar (`BrushToolbar` / `R`) y sobre mesas ya colocadas (`CarpenterInspector` / `rotate_bench` / `R`) con sprites direccionales.
+- [x] **Contadores numéricos sobre ítems y avance en obra**: Renderizado de dígitos bitmap `3×5` en `FloorItem` y barras/contadores de material entregado sobre planos y talleres.
+- [x] **Acarreo físico obligatorio en construcción y talleres**: Los transportistas (`SupplyBuild` / `SupplyBench`) llevan físicamente madera, tablones, piedra, ladrillos, estructuras portátiles e insumos a pie de obra/mesa antes del trabajo; cancelar obra o cambiar receta reembolsa lo entregado al suelo.
+- [x] **Persistencia local en OPFS**: Serialización integral `SILT_RAIZ_SAVE_V1` (`save_load.rs`) y almacenamiento en Origin Private File System (`opfsStorage.ts`) desde Pausa y Menú Principal.
+
+---
+
+## Fase 10 — Próximos Hitos
 
 - [ ] **Cocina con fogón, antorchas con Palos y enfermería**: Comidas elaboradas de papas/zanahorias usando carbón/madera, iluminación nocturna y curación en camas médicas.
-- [ ] **Clima dinámico y estaciones**: Lluvia serena que riega cultivos y brisa que anima árboles y agua.
-- [ ] **Narrador Lua 5.5.1 y empaquetado PWA offline**: Eventos periódicos en `on_cycle`, guardado determinista y caché offline del `.wasm`.
+- [ ] **Clima dinámico y estaciones**: Lluvia serena que riega cultivos y recarga hidratación, más brisa que anima árboles y agua.
+- [ ] **Narrador Lua 5.5.1 y empaquetado PWA offline**: Eventos periódicos en `on_cycle` y caché offline de los recursos `.wasm`.

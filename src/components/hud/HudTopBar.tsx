@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import {
   ChevronDown,
+  Droplets,
   FileCode2,
   Image as ImageIcon,
   MoreHorizontal,
@@ -190,6 +191,17 @@ export function HudTopBar({
               {hud.colonists}
             </span>
           </div>
+
+          {hud.thirstyColonists > 0 && (
+            <div
+              data-testid="hud-thirst-alert"
+              className="flex items-center gap-1 border-l border-[#35423d] pl-2 whitespace-nowrap shrink-0 text-[#67c4d6]"
+              title={`${hud.thirstyColonists} colono(s) con sed buscando agua dulce en el río`}
+            >
+              <Droplets className="w-3.5 h-3.5" />
+              <span className="font-mono-num text-xs font-bold">{hud.thirstyColonists}</span>
+            </div>
+          )}
         </div>
 
         {/* Popover desplegable con nombres completos de cada recurso y objeto */}
@@ -275,6 +287,10 @@ export function HudTopBar({
                 <div className="flex justify-between text-[10px] text-[#93a493] font-mono-num">
                   <span>Almacén: {hud.storedItems} ({hud.storageCells} cel.)</span>
                   <span>Piso: {hud.looseItems}</span>
+                </div>
+                <div className="flex justify-between text-[10px] text-[#67c4d6] font-mono-num">
+                  <span>Ríos dulces: {hud.riverTiles} cel.</span>
+                  <span>Con sed: {hud.thirstyColonists}</span>
                 </div>
               </div>
 

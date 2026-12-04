@@ -30,26 +30,36 @@ impl World {
             changed = true;
         }
         if self.walls[idx].state != WallState::None {
-            let st = self.walls[idx].state;
+            let wc = self.walls[idx];
             self.walls[idx] = WallCell::default();
             if self.selected_wall_tile == Some(idx) {
                 self.selected_wall_tile = None;
             }
-            if st == WallState::WoodWall {
+            if wc.state == WallState::WoodWall {
                 self.spawn_floor_item(FloorItemKind::Wood, wx, wy, 2, false);
-            } else if st == WallState::WoodDoor {
+            } else if wc.state == WallState::WoodDoor {
                 self.spawn_floor_item(FloorItemKind::WoodenDoor, wx, wy, 1, false);
+            } else if wc.state == WallState::WoodBlueprint && wc.delivered_materials > 0 {
+                self.spawn_floor_item(FloorItemKind::Wood, wx, wy, wc.delivered_materials, false);
+            } else if wc.state == WallState::DoorBlueprint {
+                if wc.delivered_door {
+                    self.spawn_floor_item(FloorItemKind::WoodenDoor, wx, wy, 1, false);
+                } else if wc.delivered_materials > 0 {
+                    self.spawn_floor_item(FloorItemKind::Plank, wx, wy, wc.delivered_materials, false);
+                }
             }
             changed = true;
         }
         if self.floors[idx].state != FloorState::None {
-            let was_built = self.floors[idx].state == FloorState::WoodPlank;
+            let fc = self.floors[idx];
             self.floors[idx] = FloorCell::default();
             if self.selected_floor_tile == Some(idx) {
                 self.selected_floor_tile = None;
             }
-            if was_built {
+            if fc.state == FloorState::WoodPlank {
                 self.spawn_floor_item(FloorItemKind::Plank, wx, wy, 1, false);
+            } else if fc.state == FloorState::WoodPlankBlueprint && fc.delivered_materials > 0 {
+                self.spawn_floor_item(FloorItemKind::Plank, wx, wy, fc.delivered_materials, false);
             }
             changed = true;
         }
@@ -58,27 +68,52 @@ impl World {
             if self.selected_bench_id == Some(removed.id) {
                 self.selected_bench_id = None;
             }
+            let mat_kind = match removed.kind {
+                BenchKind::Carpenter => FloorItemKind::Wood,
+                BenchKind::Mason => FloorItemKind::Stone,
+            };
             if removed.state == BenchState::Built {
-                let refund_kind = match removed.kind {
-                    BenchKind::Carpenter => FloorItemKind::Wood,
-                    BenchKind::Mason => FloorItemKind::Stone,
-                };
-                self.spawn_floor_item(refund_kind, wx, wy, 4, false);
+                self.spawn_floor_item(mat_kind, wx, wy, 4, false);
+            } else if removed.build_delivered > 0 {
+                self.spawn_floor_item(mat_kind, wx, wy, removed.build_delivered, false);
+            }
+            if removed.craft_input_stock > 0
+                && let Some(in_kind) = removed.craft_input_kind
+            {
+                self.spawn_floor_item(in_kind, wx + 8.0, wy + 8.0, removed.craft_input_stock, false);
             }
             changed = true;
         }
         if let Some(sc) = self.structures.get_mut(idx)
             && sc.state != StructureState::None
         {
-            let st = sc.state;
+            let prev = *sc;
             *sc = StructureCell::default();
             if self.selected_structure_tile == Some(idx) {
                 self.selected_structure_tile = None;
             }
-            if st == StructureState::Furnace {
+            if prev.state == StructureState::Furnace {
                 self.spawn_floor_item(FloorItemKind::FurnaceItem, wx, wy, 1, false);
-            } else if st == StructureState::Statue {
+            } else if prev.state == StructureState::Statue {
                 self.spawn_floor_item(FloorItemKind::StatueItem, wx, wy, 1, false);
+            } else if prev.state == StructureState::FurnaceBlueprint && prev.delivered_materials > 0
+            {
+                self.spawn_floor_item(
+                    FloorItemKind::FurnaceItem,
+                    wx,
+                    wy,
+                    prev.delivered_materials,
+                    false,
+                );
+            } else if prev.state == StructureState::StatueBlueprint && prev.delivered_materials > 0
+            {
+                self.spawn_floor_item(
+                    FloorItemKind::StatueItem,
+                    wx,
+                    wy,
+                    prev.delivered_materials,
+                    false,
+                );
             }
             changed = true;
         }

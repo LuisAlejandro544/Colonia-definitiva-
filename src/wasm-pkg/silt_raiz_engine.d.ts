@@ -60,9 +60,17 @@ export class ColonyEngine {
      */
     export_preview_png(seed: number, size_code: number, biome_guide: number): Uint8Array;
     /**
+     * Exporta el estado completo del mundo y su script Lua activo para almacenamiento en OPFS.
+     */
+    export_save_data(): string;
+    /**
      * Exporta la vista cenital del mapa actual en formato PNG válido desde Rust.
      */
     export_world_png(): Uint8Array;
+    /**
+     * Devuelve la orientación actual de previsualización (0..=3) para mesas nuevas.
+     */
+    get_bench_rotation_preview(): number;
     /**
      * Devuelve la instantánea JSON del estado actual para el HUD React.
      */
@@ -71,6 +79,10 @@ export class ColonyEngine {
     get_lua_version(): string;
     get_rust_version(): string;
     get_zoom(): number;
+    /**
+     * Restaura el mundo y su IA Lua desde datos previamente exportados para OPFS.
+     */
+    import_save_data(raw: string): boolean;
     /**
      * Inicializa un nuevo motor de colonia con semilla y resolución de framebuffer dadas.
      */
@@ -100,6 +112,10 @@ export class ColonyEngine {
      */
     resize(width: number, height: number): void;
     /**
+     * Rota 90° en sentido horario una mesa artesanal (plano o construida) existente.
+     */
+    rotate_bench(bench_id: number): boolean;
+    /**
      * Devuelve el índice de loseta X bajo las coordenadas de pantalla.
      */
     screen_to_tile_x(sx: number, sy: number): number;
@@ -115,6 +131,10 @@ export class ColonyEngine {
      * Cambia la receta activa de una Mesa del Carpintero o Cantero.
      */
     set_bench_recipe(bench_id: number, recipe_code: number): boolean;
+    /**
+     * Ajusta la orientación previa (0=Sur, 1=Este, 2=Norte, 3=Oeste) al emplazar mesas nuevas.
+     */
+    set_bench_rotation_preview(rot: number): void;
     /**
      * Centra la cámara en coordenadas absolutas del mundo.
      */
@@ -205,12 +225,15 @@ export interface InitOutput {
     readonly colonyengine_eval_lua: (a: number, b: number, c: number) => [number, number];
     readonly colonyengine_export_atlas_png: (a: number) => [number, number];
     readonly colonyengine_export_preview_png: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly colonyengine_export_save_data: (a: number) => [number, number];
     readonly colonyengine_export_world_png: (a: number) => [number, number];
+    readonly colonyengine_get_bench_rotation_preview: (a: number) => number;
     readonly colonyengine_get_hud_json: (a: number) => [number, number];
     readonly colonyengine_get_lua_source: (a: number) => [number, number];
     readonly colonyengine_get_lua_version: (a: number) => [number, number];
     readonly colonyengine_get_rust_version: (a: number) => [number, number];
     readonly colonyengine_get_zoom: (a: number) => number;
+    readonly colonyengine_import_save_data: (a: number, b: number, c: number) => number;
     readonly colonyengine_new: (a: number, b: number, c: number) => number;
     readonly colonyengine_pan_camera: (a: number, b: number, c: number) => void;
     readonly colonyengine_place_random_storage_zone: (a: number) => number;
@@ -218,10 +241,12 @@ export interface InitOutput {
     readonly colonyengine_regenerate_seed: (a: number, b: number) => void;
     readonly colonyengine_render_frame: (a: number) => any;
     readonly colonyengine_resize: (a: number, b: number, c: number) => void;
+    readonly colonyengine_rotate_bench: (a: number, b: number) => number;
     readonly colonyengine_screen_to_tile_x: (a: number, b: number, c: number) => number;
     readonly colonyengine_screen_to_tile_y: (a: number, b: number, c: number) => number;
     readonly colonyengine_select_colonist: (a: number, b: number) => void;
     readonly colonyengine_set_bench_recipe: (a: number, b: number, c: number) => number;
+    readonly colonyengine_set_bench_rotation_preview: (a: number, b: number) => void;
     readonly colonyengine_set_camera: (a: number, b: number, c: number) => void;
     readonly colonyengine_set_drag_preview: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly colonyengine_set_farm_zone_crop: (a: number, b: number, c: number, d: number) => number;

@@ -134,12 +134,13 @@ impl World {
         self.selected_floor_tile = None;
         self.selected_structure_tile = None;
         self.drag_preview = DragPreviewState::default();
+        self.bench_placement_rotation = 0;
         self.focus_tree = FocusTreeState::new_default();
         self.elect_leader();
         self.recount_storage_totals();
     }
 
-    /// Devuelve verdadero si alguna loseta vecina 3x3 alrededor de `(gx, gy)` es agua/mar.
+    /// Devuelve verdadero si alguna loseta vecina 3x3 alrededor de `(gx, gy)` es mar salado.
     pub(super) fn is_near_sea(&self, gx: usize, gy: usize) -> bool {
         for dy in -1i32..=1 {
             for dx in -1i32..=1 {
@@ -158,6 +159,27 @@ impl World {
         false
     }
 
+    /// Devuelve verdadero si alguna loseta vecina 3x3 alrededor de `(gx, gy)` es agua (mar o río).
+    pub(super) fn is_near_water(&self, gx: usize, gy: usize) -> bool {
+        for dy in -1i32..=1 {
+            for dx in -1i32..=1 {
+                let nx = gx as i32 + dx;
+                let ny = gy as i32 + dy;
+                if nx >= 0
+                    && ny >= 0
+                    && (nx as usize) < self.grid_w
+                    && (ny as usize) < self.grid_h
+                    && self.tiles[ny as usize * self.grid_w + nx as usize]
+                        .kind
+                        .is_water()
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// Devuelve verdadero si alguna loseta vecina 3x3 alrededor de `(gx, gy)` es tierra firme o piedra.
     pub(super) fn is_near_land(&self, gx: usize, gy: usize) -> bool {
         for dy in -1i32..=1 {
@@ -168,7 +190,9 @@ impl World {
                     && ny >= 0
                     && (nx as usize) < self.grid_w
                     && (ny as usize) < self.grid_h
-                    && self.tiles[ny as usize * self.grid_w + nx as usize].kind != TileKind::Sea
+                    && self.tiles[ny as usize * self.grid_w + nx as usize]
+                        .kind
+                        .is_land()
                 {
                     return true;
                 }
@@ -177,7 +201,7 @@ impl World {
         false
     }
 
-    /// Devuelve el tipo de terreno (`Sea`, `Earth`, `Stone`) en coordenadas de mundo.
+    /// Devuelve el tipo de terreno (`Sea`, `River`, `Earth`, `Stone`) en coordenadas de mundo.
     pub fn tile_at_world(&self, wx: f32, wy: f32) -> TileKind {
         let gx = (wx / TILE_SIZE as f32).floor() as i32;
         let gy = (wy / TILE_SIZE as f32).floor() as i32;

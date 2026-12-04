@@ -232,6 +232,35 @@ pub fn generate_sea_tile_64(seed: u64, variant: usize) -> Sprite {
     sp
 }
 
+/// Genera textura 64x64 de Río de Agua Dulce turquesa-cristalina con sutiles ondas de corriente.
+pub fn generate_river_tile_64(seed: u64, variant: usize) -> Sprite {
+    let mut sp = Sprite::new(64, 64);
+    let rseed = seed.wrapping_add(4703 + (variant as u64) * 419);
+    let vx_off = (variant * 13) as i32;
+    let vy_off = (variant * 7) as i32;
+
+    for y in 0..64i32 {
+        for x in 0..64i32 {
+            let flow = tiled_fbm_2d((x + vx_off) % 64, y, 64, 5, rseed, 3);
+            let shimmer = tiled_fbm_2d(x, (y + vy_off) % 64, 64, 10, rseed + 83, 2);
+            let ripple =
+                ((x as f32 * 0.28 + flow * 4.5 + variant as f32).sin() * 0.5 + 0.5) * shimmer;
+
+            let c = if ripple > 0.62 && flow > 0.52 {
+                rgba(116, 206, 224, 255)
+            } else if flow > 0.64 {
+                rgba(76, 174, 198, 255)
+            } else if flow > 0.40 {
+                rgba(52, 146, 174, 255)
+            } else {
+                rgba(38, 122, 152, 255)
+            };
+            sp.set(x, y, c);
+        }
+    }
+    sp
+}
+
 /// Genera 4 tipos distintos de Árboles procedurales en 64x64 (Roble, Pino, Sauce, Palma).
 pub fn generate_tree_64(seed: u64, species: u8) -> Sprite {
     let mut sp = Sprite::new(64, 64);

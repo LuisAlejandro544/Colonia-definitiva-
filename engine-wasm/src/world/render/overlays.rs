@@ -48,12 +48,12 @@ pub(super) fn render_drag_preview(world: &mut World, view: &RenderView) {
         let idx = gy * world.grid_w + gx;
         let wx = gx as f32 * TILE_SIZE as f32;
         let wy = gy as f32 * TILE_SIZE as f32;
-        let not_sea = world.tiles[idx].kind != TileKind::Sea;
+        let not_water = !world.tiles[idx].kind.is_water();
         let is_earth = world.tiles[idx].kind == TileKind::Earth;
         let valid = match dp.tool_code {
             2..=5 => true,
             8 => {
-                not_sea
+                not_water
                     && world.floors[idx].state == FloorState::None
                     && world.walls[idx].state != WallState::WoodWall
                     && !world.farm_plots[idx].active
@@ -71,7 +71,7 @@ pub(super) fn render_drag_preview(world: &mut World, view: &RenderView) {
                     && !(gx == rx_tile && gy == ry_tile)
             }
             _ => {
-                not_sea
+                not_water
                     && world.walls[idx].state == WallState::None
                     && !world.storage_zones[idx]
                     && !world.farm_plots[idx].active
@@ -117,6 +117,17 @@ pub(super) fn render_drag_preview(world: &mut World, view: &RenderView) {
             view_t,
             zoom,
         );
+
+        // Indicador direccional del frente para mesas de Carpintero (9) o Cantero (10)
+        if dp.tool_code == 9 || dp.tool_code == 10 {
+            let orient_col = rgba(244, 210, 104, 245);
+            match world.bench_placement_rotation % 4 {
+                0 => fill_world_rect(&mut world.framebuffer, w, h, wx + 14.0, wy + 55.0, 36.0, 5.0, orient_col, view_l, view_t, zoom),
+                1 => fill_world_rect(&mut world.framebuffer, w, h, wx + 55.0, wy + 14.0, 5.0, 36.0, orient_col, view_l, view_t, zoom),
+                2 => fill_world_rect(&mut world.framebuffer, w, h, wx + 14.0, wy + 4.0, 36.0, 5.0, orient_col, view_l, view_t, zoom),
+                _ => fill_world_rect(&mut world.framebuffer, w, h, wx + 4.0, wy + 14.0, 5.0, 36.0, orient_col, view_l, view_t, zoom),
+            }
+        }
     }
 }
 

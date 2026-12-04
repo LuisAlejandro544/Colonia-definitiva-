@@ -90,6 +90,25 @@ export function useColonyEngine() {
     []
   );
 
+  const exportColonySavePayload = useCallback((): string | null => {
+    const eng = engineRef.current;
+    if (!eng) return null;
+    const raw = eng.export_save_data();
+    return raw && raw.startsWith('SILT_RAIZ_SAVE_V1') ? raw : null;
+  }, []);
+
+  const importColonySavePayload = useCallback((raw: string): boolean => {
+    const eng = engineRef.current;
+    if (!eng || !raw) return false;
+    const ok = eng.import_save_data(raw);
+    if (!ok) return false;
+    const snap = parseHudSnapshot(eng);
+    refugePosRef.current = { x: snap.refugeX, y: snap.refugeY };
+    setHud(snap);
+    needsStaticRenderRef.current = true;
+    return true;
+  }, []);
+
   const handlePortraitFullscreen = useCallback(async () => {
     const res = await requestLandscapeFullscreen();
     if (res.fullscreenRequested && res.orientationLocked) {
@@ -241,6 +260,8 @@ export function useColonyEngine() {
     syncHudNow,
     setupColonyWorld,
     getWorldPreviewPng,
+    exportColonySavePayload,
+    importColonySavePayload,
     canvasRef,
     ctx2dRef,
     webgpuRef,

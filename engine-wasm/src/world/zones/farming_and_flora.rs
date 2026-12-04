@@ -32,7 +32,7 @@ impl World {
             match self.tiles[idx].biome {
                 TileBiome::OakForest => 0,
                 TileBiome::PineTaiga | TileBiome::RockyHighland => 1,
-                TileBiome::WillowSwamp => 2,
+                TileBiome::WillowSwamp | TileBiome::FreshwaterRiver => 2,
                 TileBiome::PalmCoast | TileBiome::DeepSea => 3,
             }
         };

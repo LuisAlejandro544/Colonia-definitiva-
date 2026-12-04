@@ -1,5 +1,6 @@
 // lua_vm/colony_api/queries.rs — Consultas espaciales de objetivos cercanos para Lua 5.5.1:
-// implementa `colony.find_nearest(x, y, kind)` con reparto anti-aglomeración y validación de materiales.
+// implementa `colony.find_nearest(x, y, kind)` y `colony.find_supply_job(x, y, mode)`
+// incluyendo orillas de río, planos abastecidos, mesas con insumos y reparto anti-aglomeración.
 
 #![allow(non_snake_case)]
 
@@ -8,16 +9,15 @@ use std::os::raw::c_int;
 use crate::pixel_art::ToolKind;
 use crate::world::{
     BenchKind, BenchState, ColonistIntent, CropStage, FloorState, PropKind, StructureState,
-    WallState, COLONIST_AUTONOMOUS_SEARCH_RADIUS, MASON_BENCH_STONE_COST, TILE_SIZE,
-    WOOD_BENCH_COST,
+    WallState, COLONIST_AUTONOMOUS_SEARCH_RADIUS, TILE_SIZE,
 };
 
 use super::super::ffi::{
     get_str_arg, lua_State, lua_pushboolean, lua_pushinteger, lua_pushnumber, lua_tonumberx,
 };
-use super::{recipe_has_ingredients, structure_has_materials, with_world};
+use super::{bench_craft_inputs_ready, pick_best_supply_job, with_world};
 
-/// Busca el objetivo libre más cercano (o con menor congestión de colonos) para un tipo de tarea dado.
+/// Busca el objetivo libre más cercano (río, obra abastecida, mesa con insumos, recurso, etc.).
 pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_int {
     let x = unsafe { lua_tonumberx(L, 1, std::ptr::null_mut()) } as f32;
     let y = unsafe { lua_tonumberx(L, 2, std::ptr::null_mut()) } as f32;
@@ -26,6 +26,11 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
     let res = with_world(|w| {
         if kind == "refuge" {
             return Some((1u32, w.refuge_x, w.refuge_y));
+        }
+        if kind == "water" || kind == "river" {
+            return w
+                .find_nearest_river_drink_spot(x, y)
+                .map(|(_idx, wx, wy)| (1u32, wx, wy));
         }
         if kind == "storage_slot" {
             return w.find_storage_drop_spot(x, y).map(|(sx, sy)| (1u32, sx, sy));
@@ -94,7 +99,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
             };
             let mut best: Option<(f32, u32, f32, f32)> = None;
             for (idx, wc) in w.walls.iter().enumerate() {
-                if wc.state != target_state || wc.reserved_by.is_some() {
+                if wc.state != target_state || wc.reserved_by.is_some() || !wc.is_material_ready() {
                     continue;
                 }
                 let gx = idx % w.grid_w;
@@ -111,7 +116,10 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
         if kind == "floor_blueprint" {
             let mut best: Option<(f32, u32, f32, f32)> = None;
             for (idx, fc) in w.floors.iter().enumerate() {
-                if fc.state != FloorState::WoodPlankBlueprint || fc.reserved_by.is_some() {
+                if fc.state != FloorState::WoodPlankBlueprint
+                    || fc.reserved_by.is_some()
+                    || !fc.is_material_ready()
+                {
                     continue;
                 }
                 let gx = idx % w.grid_w;
@@ -131,27 +139,17 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
         ) {
             let mut best: Option<(f32, u32, f32, f32)> = None;
             for b in &w.benches {
-                if b.state != BenchState::Blueprint || b.reserved_by.is_some() {
-                    continue;
-                }
-                if kind == "carpenter_bench_blueprint"
-                    && (b.kind != BenchKind::Carpenter || w.wood < WOOD_BENCH_COST)
+                if b.state != BenchState::Blueprint
+                    || b.reserved_by.is_some()
+                    || !b.is_build_material_ready()
                 {
                     continue;
                 }
-                if kind == "mason_bench_blueprint"
-                    && (b.kind != BenchKind::Mason || w.stone < MASON_BENCH_STONE_COST)
-                {
+                if kind == "carpenter_bench_blueprint" && b.kind != BenchKind::Carpenter {
                     continue;
                 }
-                if kind == "bench_blueprint" {
-                    let ok_mat = match b.kind {
-                        BenchKind::Carpenter => w.wood >= WOOD_BENCH_COST,
-                        BenchKind::Mason => w.stone >= MASON_BENCH_STONE_COST,
-                    };
-                    if !ok_mat {
-                        continue;
-                    }
+                if kind == "mason_bench_blueprint" && b.kind != BenchKind::Mason {
+                    continue;
                 }
                 let d2 = (b.x - x).powi(2) + (b.y - y).powi(2);
                 if best.is_none_or(|(bd2, _, _, _)| d2 < bd2) {
@@ -169,6 +167,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                 if b.state != BenchState::Built
                     || b.reserved_by.is_some()
                     || (!b.auto_craft && b.queued_orders <= 0)
+                    || !bench_craft_inputs_ready(b)
                 {
                     continue;
                 }
@@ -176,9 +175,6 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                     continue;
                 }
                 if kind == "mason_craft_bench" && b.kind != BenchKind::Mason {
-                    continue;
-                }
-                if !recipe_has_ingredients(w, b.active_recipe) {
                     continue;
                 }
                 let d2 = (b.x - x).powi(2) + (b.y - y).powi(2);
@@ -194,7 +190,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
         ) {
             let mut best: Option<(f32, u32, f32, f32)> = None;
             for (idx, sc) in w.structures.iter().enumerate() {
-                if sc.reserved_by.is_some() {
+                if sc.reserved_by.is_some() || !sc.is_material_ready() {
                     continue;
                 }
                 let match_kind = match kind.as_str() {
@@ -205,7 +201,7 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                         StructureState::FurnaceBlueprint | StructureState::StatueBlueprint
                     ),
                 };
-                if !match_kind || !structure_has_materials(w, sc.state) {
+                if !match_kind {
                     continue;
                 }
                 let gx = idx % w.grid_w;
@@ -263,6 +259,8 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
                         | ColonistIntent::PlantTree
                         | ColonistIntent::EquipTool
                         | ColonistIntent::PickupItem
+                        | ColonistIntent::SupplyBuild
+                        | ColonistIntent::SupplyBench
                 );
                 if !is_work_intent {
                     continue;
@@ -365,6 +363,37 @@ pub(super) unsafe extern "C" fn lua_colony_find_nearest(L: *mut lua_State) -> c_
             lua_pushnumber(L, x as f64);
             lua_pushnumber(L, y as f64);
             4
+        },
+    }
+}
+
+/// Busca el mejor trabajo pendiente de transporte físico de materiales (`mode`: `"build"`, `"bench"` o `"any"`).
+/// Devuelve `(ok, site_kind, site_id, item_id, item_x, item_y)`.
+pub(super) unsafe extern "C" fn lua_colony_find_supply_job(L: *mut lua_State) -> c_int {
+    let x = unsafe { lua_tonumberx(L, 1, std::ptr::null_mut()) } as f32;
+    let y = unsafe { lua_tonumberx(L, 2, std::ptr::null_mut()) } as f32;
+    let mode = unsafe { get_str_arg(L, 3) };
+
+    let res = with_world(|w| pick_best_supply_job(w, x, y, mode.as_str())).flatten();
+
+    match res {
+        Some(job) => unsafe {
+            lua_pushboolean(L, 1);
+            lua_pushinteger(L, job.site_kind as i64);
+            lua_pushinteger(L, job.site_id as i64);
+            lua_pushinteger(L, job.item_id as i64);
+            lua_pushnumber(L, job.item_x as f64);
+            lua_pushnumber(L, job.item_y as f64);
+            6
+        },
+        None => unsafe {
+            lua_pushboolean(L, 0);
+            lua_pushinteger(L, 0);
+            lua_pushinteger(L, 0);
+            lua_pushinteger(L, 0);
+            lua_pushnumber(L, x as f64);
+            lua_pushnumber(L, y as f64);
+            6
         },
     }
 }

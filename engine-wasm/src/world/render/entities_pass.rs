@@ -9,7 +9,8 @@ use super::super::types::{
 };
 use super::super::World;
 use super::primitives::{
-    blit_sprite, draw_leader_crown, draw_selection_ring, draw_zone_border, fill_world_rect,
+    blit_sprite, draw_leader_crown, draw_pixel_number_badge, draw_pixel_text_badge,
+    draw_selection_ring, draw_zone_border, fill_world_rect,
 };
 use super::RenderView;
 
@@ -207,6 +208,24 @@ pub(super) fn render_sorted_entities(world: &mut World, view: &RenderView) {
                 let ox = item.x - 24.0;
                 let oy = item.y - 36.0;
                 blit_sprite(&mut world.framebuffer, w, h, sp, ox, oy, view_l, view_t, zoom);
+                let num_fg = if world.selected_item_id == Some(item.id) {
+                    rgba(252, 224, 118, 255)
+                } else {
+                    rgba(250, 244, 224, 255)
+                };
+                draw_pixel_number_badge(
+                    &mut world.framebuffer,
+                    w,
+                    h,
+                    item.x + 3.0,
+                    item.y - 3.0,
+                    item.amount,
+                    num_fg,
+                    rgba(14, 18, 18, 215),
+                    view_l,
+                    view_t,
+                    zoom,
+                );
                 if world.selected_item_id == Some(item.id) {
                     draw_selection_ring(
                         &mut world.framebuffer,
@@ -320,6 +339,10 @@ pub(super) fn render_sorted_entities(world: &mut World, view: &RenderView) {
                         let mask = world.wall_connection_mask(gx_u, gy_u, true);
                         let sp = &world.atlas.wall_blueprint[(mask as usize) % 16];
                         blit_sprite(&mut world.framebuffer, w, h, sp, wx, wy, view_l, view_t, zoom);
+                        if wc.delivered_materials > 0 {
+                            let mat_txt = format!("{}/{}", wc.delivered_materials, wc.required_materials());
+                            draw_pixel_text_badge(&mut world.framebuffer, w, h, wx + 20.0, wy + 46.0, &mat_txt, rgba(246, 224, 148, 255), rgba(14, 18, 18, 210), view_l, view_t, zoom);
+                        }
                         if wc.progress > 0.02 {
                             let pct = (wc.progress / 1.35).clamp(0.0, 1.0);
                             fill_world_rect(&mut world.framebuffer, w, h, wx + 14.0, wy + 8.0, 36.0, 4.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
@@ -328,6 +351,14 @@ pub(super) fn render_sorted_entities(world: &mut World, view: &RenderView) {
                     }
                     WallState::DoorBlueprint => {
                         blit_sprite(&mut world.framebuffer, w, h, &world.atlas.door_blueprint, wx, wy, view_l, view_t, zoom);
+                        if wc.delivered_door || wc.delivered_materials > 0 {
+                            let mat_txt = if wc.delivered_door {
+                                "1/1".to_string()
+                            } else {
+                                format!("{}/{}", wc.delivered_materials, wc.required_materials())
+                            };
+                            draw_pixel_text_badge(&mut world.framebuffer, w, h, wx + 20.0, wy + 46.0, &mat_txt, rgba(246, 224, 148, 255), rgba(14, 18, 18, 210), view_l, view_t, zoom);
+                        }
                         if wc.progress > 0.02 {
                             let pct = (wc.progress / 1.35).clamp(0.0, 1.0);
                             fill_world_rect(&mut world.framebuffer, w, h, wx + 14.0, wy + 8.0, 36.0, 4.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
@@ -373,13 +404,11 @@ pub(super) fn render_sorted_entities(world: &mut World, view: &RenderView) {
                 let bench = &world.benches[idx];
                 let bx = bench.gx as f32 * TILE_SIZE as f32;
                 let by = bench.gy as f32 * TILE_SIZE as f32;
-                let sp = match (bench.kind, bench.state) {
-                    (BenchKind::Carpenter, BenchState::Built) => &world.atlas.carpenter_bench[1],
-                    (BenchKind::Carpenter, BenchState::Blueprint) => {
-                        &world.atlas.carpenter_bench[0]
-                    }
-                    (BenchKind::Mason, BenchState::Built) => &world.atlas.mason_bench[1],
-                    (BenchKind::Mason, BenchState::Blueprint) => &world.atlas.mason_bench[0],
+                let rot_idx = (bench.rotation as usize % 4)
+                    + if bench.state == BenchState::Built { 4 } else { 0 };
+                let sp = match bench.kind {
+                    BenchKind::Carpenter => &world.atlas.carpenter_bench_rot[rot_idx],
+                    BenchKind::Mason => &world.atlas.mason_bench_rot[rot_idx],
                 };
                 blit_sprite(&mut world.framebuffer, w, h, sp, bx, by, view_l, view_t, zoom);
 
@@ -397,14 +426,26 @@ pub(super) fn render_sorted_entities(world: &mut World, view: &RenderView) {
                         zoom,
                     );
                 }
-                if bench.state == BenchState::Blueprint && bench.build_progress > 0.02 {
-                    let pct = (bench.build_progress / 1.5).clamp(0.0, 1.0);
-                    fill_world_rect(&mut world.framebuffer, w, h, bx + 12.0, by + 6.0, 40.0, 4.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
-                    fill_world_rect(&mut world.framebuffer, w, h, bx + 13.0, by + 7.0, 38.0 * pct, 2.0, rgba(229, 184, 105, 255), view_l, view_t, zoom);
-                } else if bench.state == BenchState::Built && bench.craft_progress > 0.02 {
-                    let pct = (bench.craft_progress / bench.active_recipe.work_time()).clamp(0.0, 1.0);
-                    fill_world_rect(&mut world.framebuffer, w, h, bx + 12.0, by + 6.0, 40.0, 4.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
-                    fill_world_rect(&mut world.framebuffer, w, h, bx + 13.0, by + 7.0, 38.0 * pct, 2.0, rgba(139, 194, 122, 255), view_l, view_t, zoom);
+                if bench.state == BenchState::Blueprint {
+                    if bench.build_delivered > 0 {
+                        let mat_txt = format!("{}/{}", bench.build_delivered, bench.build_required());
+                        draw_pixel_text_badge(&mut world.framebuffer, w, h, bx + 18.0, by + 48.0, &mat_txt, rgba(246, 224, 148, 255), rgba(14, 18, 18, 210), view_l, view_t, zoom);
+                    }
+                    if bench.build_progress > 0.02 {
+                        let pct = (bench.build_progress / 1.5).clamp(0.0, 1.0);
+                        fill_world_rect(&mut world.framebuffer, w, h, bx + 12.0, by + 6.0, 40.0, 4.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
+                        fill_world_rect(&mut world.framebuffer, w, h, bx + 13.0, by + 7.0, 38.0 * pct, 2.0, rgba(229, 184, 105, 255), view_l, view_t, zoom);
+                    }
+                } else if bench.state == BenchState::Built {
+                    if bench.craft_input_stock > 0 {
+                        let stock_txt = format!("{}/{}", bench.craft_input_stock, bench.active_recipe.ingredient_cost());
+                        draw_pixel_text_badge(&mut world.framebuffer, w, h, bx + 18.0, by + 48.0, &stock_txt, rgba(168, 226, 152, 255), rgba(14, 18, 18, 210), view_l, view_t, zoom);
+                    }
+                    if bench.craft_progress > 0.02 {
+                        let pct = (bench.craft_progress / bench.active_recipe.work_time()).clamp(0.0, 1.0);
+                        fill_world_rect(&mut world.framebuffer, w, h, bx + 12.0, by + 6.0, 40.0, 4.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
+                        fill_world_rect(&mut world.framebuffer, w, h, bx + 13.0, by + 7.0, 38.0 * pct, 2.0, rgba(139, 194, 122, 255), view_l, view_t, zoom);
+                    }
                 }
             }
             5 => {
@@ -425,11 +466,16 @@ pub(super) fn render_sorted_entities(world: &mut World, view: &RenderView) {
                 if matches!(
                     sc.state,
                     StructureState::FurnaceBlueprint | StructureState::StatueBlueprint
-                ) && sc.progress > 0.02
-                {
-                    let pct = (sc.progress / 1.35).clamp(0.0, 1.0);
-                    fill_world_rect(&mut world.framebuffer, w, h, sx + 12.0, sy + 6.0, 40.0, 4.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
-                    fill_world_rect(&mut world.framebuffer, w, h, sx + 13.0, sy + 7.0, 38.0 * pct, 2.0, rgba(229, 184, 105, 255), view_l, view_t, zoom);
+                ) {
+                    if sc.delivered_materials > 0 {
+                        let mat_txt = format!("{}/1", sc.delivered_materials);
+                        draw_pixel_text_badge(&mut world.framebuffer, w, h, sx + 22.0, sy + 48.0, &mat_txt, rgba(246, 224, 148, 255), rgba(14, 18, 18, 210), view_l, view_t, zoom);
+                    }
+                    if sc.progress > 0.02 {
+                        let pct = (sc.progress / 1.35).clamp(0.0, 1.0);
+                        fill_world_rect(&mut world.framebuffer, w, h, sx + 12.0, sy + 6.0, 40.0, 4.0, rgba(16, 20, 20, 210), view_l, view_t, zoom);
+                        fill_world_rect(&mut world.framebuffer, w, h, sx + 13.0, sy + 7.0, 38.0 * pct, 2.0, rgba(229, 184, 105, 255), view_l, view_t, zoom);
+                    }
                 }
                 if world.selected_structure_tile == Some(idx) {
                     draw_selection_ring(

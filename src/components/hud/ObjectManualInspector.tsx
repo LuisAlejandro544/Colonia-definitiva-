@@ -108,6 +108,12 @@ export function ObjectManualInspector({ object, onCloseInspector }: ObjectManual
             <span data-testid="object-manual-recipe">{object.recipeHint}</span>
           </div>
         </div>
+        {object.materialStatus && (
+          <div className="sm:col-span-2 text-[#e5b869] font-mono-num pt-0.5 border-t border-[#242e2a]">
+            <span className="font-semibold">Materiales en obra: </span>
+            <span data-testid="object-manual-materials">{object.materialStatus}</span>
+          </div>
+        )}
       </div>
     </div>
   );

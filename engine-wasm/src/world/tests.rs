@@ -154,6 +154,9 @@ fn wood_wall_blueprint_builds_with_stored_wood_and_blocks_tile() {
     let wy = ry;
     assert!(w.set_wall_blueprint_tile(wx, wy));
     let widx = wy * w.grid_w + wx;
+    w.walls[widx].delivered_materials = WOOD_WALL_COST;
+    w.consume_stored_wood(WOOD_WALL_COST);
+    w.recount_storage_totals();
     w.colonists[0].intent = ColonistIntent::BuildWall;
     w.colonists[0].target_wall_tile = Some(widx);
     w.colonists[0].target_x = (wx as f32 + 0.5) * TILE_SIZE as f32;
@@ -312,6 +315,7 @@ fn newly_built_wall_ejects_overlapping_colonist_and_bfs_routes_around_l_wall() {
     let by = ry;
     let bidx = by * w.grid_w + bx;
     assert!(w.set_wall_blueprint_tile(bx, by));
+    w.walls[bidx].delivered_materials = WOOD_WALL_COST;
     w.colonists[0].intent = ColonistIntent::BuildWall;
     w.colonists[0].target_wall_tile = Some(bidx);
     w.colonists[0].target_x = (bx as f32 + 0.5) * TILE_SIZE as f32;
@@ -370,8 +374,11 @@ fn carpenter_bench_crafts_planks_cups_buckets_doors_barrels_and_plank_floor_spee
     );
     w.recount_storage_totals();
 
-    // 1. Construir Mesa del Carpintero (6 Madera)
+    // 1. Construir Mesa del Carpintero tras entregar sus 6 de Madera en obra
     let bid = w.set_carpenter_bench_tile(rx + 1, ry).expect("bench");
+    assert!(w.consume_stored_wood(WOOD_BENCH_COST));
+    w.benches.iter_mut().find(|b| b.id == bid).unwrap().build_delivered = WOOD_BENCH_COST;
+    w.recount_storage_totals();
     w.colonists[0].intent = ColonistIntent::BuildBench;
     w.colonists[0].target_bench_id = Some(bid);
     w.colonists[0].target_x = ((rx + 1) as f32 + 0.5) * TILE_SIZE as f32;
@@ -387,8 +394,15 @@ fn carpenter_bench_crafts_planks_cups_buckets_doors_barrels_and_plank_floor_spee
     assert!(!w.benches[0].auto_craft);
     assert_eq!(w.benches[0].queued_orders, 0);
 
-    // 2. Encargar manualmente 1 lote de Tablones (2 Madera -> 4 Tablones)
+    // 2. Encargar manualmente 1 lote de Tablones (2 Madera -> 4 Tablones) tras acopiar insumos en la mesa
     assert!(w.queue_bench_order(bid, 1));
+    assert!(w.consume_stored_wood(2));
+    {
+        let bench = w.benches.iter_mut().find(|b| b.id == bid).unwrap();
+        bench.craft_input_stock = 2;
+        bench.craft_input_kind = Some(FloorItemKind::Wood);
+    }
+    w.recount_storage_totals();
     w.colonists[0].intent = ColonistIntent::CraftCarpenter;
     w.colonists[0].target_bench_id = Some(bid);
     w.colonists[0].target_x = ((rx + 1) as f32 + 0.5) * TILE_SIZE as f32;
@@ -412,9 +426,12 @@ fn carpenter_bench_crafts_planks_cups_buckets_doors_barrels_and_plank_floor_spee
     );
     w.recount_storage_totals();
 
-    // Construir suelo de tablones y validar velocidad > suelo normal
+    // Construir suelo de tablones con materiales ya entregados
     assert!(w.set_floor_blueprint_tile(rx + 2, ry));
     let fl_idx = ry * w.grid_w + (rx + 2);
+    assert!(w.consume_stored_planks(PLANK_FLOOR_COST));
+    w.floors[fl_idx].delivered_materials = PLANK_FLOOR_COST;
+    w.recount_storage_totals();
     w.colonists[1].intent = ColonistIntent::BuildFloor;
     w.colonists[1].target_floor_tile = Some(fl_idx);
     w.colonists[1].target_x = ((rx + 2) as f32 + 0.5) * TILE_SIZE as f32;
@@ -427,9 +444,10 @@ fn carpenter_bench_crafts_planks_cups_buckets_doors_barrels_and_plank_floor_spee
     assert_eq!(w.floors[fl_idx].state, FloorState::WoodPlank);
     assert_eq!(w.planks, 10 - PLANK_FLOOR_COST);
 
-    // Construir Puerta de madera con tablones y comprobar que NO bloquea el paso
+    // Construir Puerta de madera con tablones entregados y comprobar que NO bloquea el paso
     assert!(w.set_door_blueprint_tile(rx + 3, ry));
     let dr_idx = ry * w.grid_w + (rx + 3);
+    w.walls[dr_idx].delivered_materials = WOOD_DOOR_PLANK_COST;
     w.colonists[1].intent = ColonistIntent::BuildWall;
     w.colonists[1].target_wall_tile = Some(dr_idx);
     w.colonists[1].target_x = ((rx + 3) as f32 + 0.5) * TILE_SIZE as f32;
@@ -636,8 +654,9 @@ fn coal_veins_mason_bench_furnace_statue_and_sapling_growth_work() {
     w.colonists[0].carrying_item = None;
     w.colonists[0].carry_amount = 0;
 
-    // 2. Construir Mesa de Cantero y fabricar Ladrillos de piedra
+    // 2. Construir Mesa de Cantero tras acopiar Piedra y fabricar Ladrillos de piedra
     let mid = w.set_mason_bench_tile(rx + 1, ry).expect("mason bench");
+    w.benches.iter_mut().find(|b| b.id == mid).unwrap().build_delivered = MASON_BENCH_STONE_COST;
     w.colonists[1].intent = ColonistIntent::BuildBench;
     w.colonists[1].target_bench_id = Some(mid);
     w.colonists[1].target_x = ((rx + 1) as f32 + 0.5) * TILE_SIZE as f32;
@@ -654,6 +673,11 @@ fn coal_veins_mason_bench_furnace_statue_and_sapling_growth_work() {
     assert!(w.benches[0].durability > 0);
 
     assert!(w.queue_bench_order(mid, 1));
+    {
+        let bench = w.benches.iter_mut().find(|b| b.id == mid).unwrap();
+        bench.craft_input_stock = 2;
+        bench.craft_input_kind = Some(FloorItemKind::Stone);
+    }
     w.colonists[1].equipped_tool = ToolKind::Chisel;
     w.colonists[1].intent = ColonistIntent::CraftCarpenter;
     w.colonists[1].target_bench_id = Some(mid);
@@ -665,11 +689,14 @@ fn coal_veins_mason_bench_furnace_statue_and_sapling_growth_work() {
     w.colonists[1].carrying_item = None;
     w.colonists[1].carry_amount = 0;
 
-    // 2b. Fabricar Horno portátil únicamente con 4 Ladrillos (sin carbón)
-    w.spawn_floor_item(FloorItemKind::StoneBrick, sx, sy, 8, true);
-    w.recount_storage_totals();
+    // 2b. Fabricar Horno portátil únicamente con 4 Ladrillos ya llevados a la mesa (sin carbón)
     assert!(w.set_bench_recipe(mid, CraftRecipe::Furnace as u8));
     assert!(w.queue_bench_order(mid, 1));
+    {
+        let bench = w.benches.iter_mut().find(|b| b.id == mid).unwrap();
+        bench.craft_input_stock = CraftRecipe::Furnace.ingredient_cost();
+        bench.craft_input_kind = Some(FloorItemKind::StoneBrick);
+    }
     w.colonists[1].intent = ColonistIntent::CraftCarpenter;
     w.colonists[1].target_bench_id = Some(mid);
     w.colonists[1].target_x = ((rx + 1) as f32 + 0.5) * TILE_SIZE as f32;
@@ -684,7 +711,7 @@ fn coal_veins_mason_bench_furnace_statue_and_sapling_growth_work() {
     w.colonists[1].carrying_item = None;
     w.colonists[1].carry_amount = 0;
 
-    // 3. Emplazar Horno y Estatua requiere los objetos fabricados (no basta con ladrillos sueltos)
+    // 3. Emplazar Horno y Estatua requiere que la pieza haya sido llevada al plano
     assert!(w.set_structure_blueprint_tile(rx + 2, ry, false)); // Horno
     assert!(w.set_structure_blueprint_tile(rx + 3, ry, true)); // Estatua
     let f_idx = ry * w.grid_w + (rx + 2);
@@ -697,13 +724,11 @@ fn coal_veins_mason_bench_furnace_statue_and_sapling_growth_work() {
     for _ in 0..40 {
         w.step_simulation(0.05);
     }
-    // Sin Horno portátil fabricado ni en manos, los ladrillos sueltos NO completan el plano
+    // Sin Horno portátil entregado al plano, NO completa el plano
     assert_eq!(w.structures[f_idx].state, StructureState::FurnaceBlueprint);
 
-    // Con los objetos portátiles fabricados en almacén sí se emplazan Horno y Estatua
-    w.spawn_floor_item(FloorItemKind::FurnaceItem, sx, sy, 1, true);
-    w.spawn_floor_item(FloorItemKind::StatueItem, sx, sy, 1, true);
-    w.recount_storage_totals();
+    // Con las piezas entregadas en cada plano sí se emplazan Horno y Estatua
+    w.structures[f_idx].delivered_materials = 1;
     w.colonists[2].intent = ColonistIntent::BuildStructure;
     w.colonists[2].target_structure_tile = Some(f_idx);
     w.colonists[2].target_x = ((rx + 2) as f32 + 0.5) * TILE_SIZE as f32;
@@ -717,6 +742,7 @@ fn coal_veins_mason_bench_furnace_statue_and_sapling_growth_work() {
     assert_eq!(w.structures[f_idx].durability, 400);
 
     let st_idx = ry * w.grid_w + (rx + 3);
+    w.structures[st_idx].delivered_materials = 1;
     w.colonists[2].intent = ColonistIntent::BuildStructure;
     w.colonists[2].target_structure_tile = Some(st_idx);
     w.colonists[2].target_x = ((rx + 3) as f32 + 0.5) * TILE_SIZE as f32;
@@ -798,4 +824,211 @@ fn rimworld_drag_line_and_rect_tools_and_durability_manual_work() {
     assert_eq!(FloorItemKind::Chisel.category_es(), "Herramienta");
     assert_eq!(FloorItemKind::Chisel.default_durability(), 120);
     assert!(FloorItemKind::StatueItem.usage_es().contains("moral"));
+}
+
+#[test]
+fn tree_only_drops_wood_and_sapling_on_final_felling_chop() {
+    let mut w = World::new(3001, 320, 180);
+    let tree = w
+        .props
+        .iter()
+        .find(|p| p.kind == PropKind::Tree && p.amount == 4)
+        .unwrap()
+        .clone();
+    let tid = tree.id;
+    let items_before = w.floor_items.len();
+
+    assert!(w.designate_at_world(tree.x, tree.y - 10.0, 1));
+    w.colonists[0].equipped_tool = ToolKind::Axe;
+    w.colonists[0].carrying_item = None;
+    w.colonists[0].carry_amount = 0;
+    w.colonists[0].intent = ColonistIntent::GatherWood;
+    w.colonists[0].target_prop_id = Some(tid);
+    w.colonists[0].target_x = tree.x;
+    w.colonists[0].target_y = tree.y;
+    w.colonists[0].x = tree.x;
+    w.colonists[0].y = tree.y;
+
+    // Golpes intermedios hasta bajar durabilidad a 1: NO suelta madera ni brotes todavía
+    let mut saw_partial_hit = false;
+    for _ in 0..80 {
+        w.step_simulation(0.04);
+        if let Some(p) = w.props.iter().find(|p| p.id == tid) {
+            if p.amount < 4 && p.amount >= 1 {
+                saw_partial_hit = true;
+                assert!(w.colonists[0].carrying_item.is_none());
+                assert_eq!(w.floor_items.len(), items_before);
+            }
+        } else {
+            break;
+        }
+    }
+    assert!(saw_partial_hit);
+    // Una vez derribado, el colono carga el tronco completo (6 con Hacha o 5 sin Hacha) y cayó un brote
+    for _ in 0..50 {
+        if w.props.iter().all(|p| p.id != tid) {
+            break;
+        }
+        w.step_simulation(0.04);
+    }
+    assert!(w.props.iter().all(|p| p.id != tid));
+    assert!(w.colonists[0].carrying_item.is_some_and(|k| k.is_wood()));
+    let dropped_wood: i32 = w
+        .floor_items
+        .iter()
+        .skip(items_before)
+        .filter(|it| it.kind.is_wood())
+        .map(|it| it.amount)
+        .sum();
+    assert_eq!(w.colonists[0].carry_amount + dropped_wood, 6);
+    assert!(w
+        .floor_items
+        .iter()
+        .skip(items_before)
+        .any(|it| it.kind == FloorItemKind::TreeSapling));
+}
+
+#[test]
+fn rivers_generate_and_thirsty_colonist_drinks_to_recover_hydration() {
+    let mut w = World::new(3002, 320, 180);
+    let river_count = w.tiles.iter().filter(|t| t.kind == TileKind::River).count();
+    assert!(river_count >= 12);
+
+    let (_river_idx, wx, wy) = w
+        .find_nearest_river_drink_spot(w.refuge_x, w.refuge_y)
+        .expect("river bank");
+    w.colonists[0].hydration = 0.04;
+    w.colonists[0].intent = ColonistIntent::Wander;
+    w.step_simulation(0.05);
+    assert_eq!(w.colonists[0].intent, ColonistIntent::DrinkWater);
+
+    w.colonists[0].x = wx;
+    w.colonists[0].y = wy;
+    w.colonists[0].target_x = wx;
+    w.colonists[0].target_y = wy;
+    for _ in 0..50 {
+        w.step_simulation(0.05);
+    }
+    assert!(w.colonists[0].hydration > 0.90);
+}
+
+#[test]
+fn workbenches_support_four_rotations_before_and_after_placement() {
+    let mut w = World::new(3003, 320, 180);
+    let rx = (w.refuge_x / TILE_SIZE as f32).floor() as usize;
+    let ry = (w.refuge_y / TILE_SIZE as f32).floor() as usize;
+    let idx = ry * w.grid_w + (rx + 1);
+    w.tiles[idx].kind = TileKind::Earth;
+    w.walls[idx].state = WallState::None;
+
+    w.bench_placement_rotation = 2; // Norte
+    let bid = w.set_carpenter_bench_tile(rx + 1, ry).expect("bench");
+    assert_eq!(w.benches.iter().find(|b| b.id == bid).unwrap().rotation, 2);
+
+    assert!(w.rotate_bench(bid));
+    assert_eq!(w.benches.iter().find(|b| b.id == bid).unwrap().rotation, 3); // Oeste
+    assert!(w.rotate_bench(bid));
+    assert_eq!(w.benches.iter().find(|b| b.id == bid).unwrap().rotation, 0); // Sur
+}
+
+#[test]
+fn physical_supply_hauling_feeds_construction_and_bench_crafting_with_refunds() {
+    let mut w = World::new(3004, 320, 180);
+    let rx = (w.refuge_x / TILE_SIZE as f32).floor() as usize;
+    let ry = (w.refuge_y / TILE_SIZE as f32).floor() as usize;
+    for gy in (ry - 2)..=(ry + 2) {
+        for gx in (rx - 2)..=(rx + 3) {
+            let idx = gy * w.grid_w + gx;
+            w.tiles[idx].kind = TileKind::Earth;
+            w.walls[idx].state = WallState::None;
+        }
+    }
+    assert!(w.set_storage_zone_tile(rx - 1, ry, true));
+    let item_id = w.spawn_floor_item(
+        FloorItemKind::Wood,
+        (rx - 1) as f32 * TILE_SIZE as f32 + 32.0,
+        ry as f32 * TILE_SIZE as f32 + 32.0,
+        8,
+        true,
+    );
+    w.recount_storage_totals();
+
+    // Sin materiales entregados, BuildWall NO construye
+    assert!(w.set_wall_blueprint_tile(rx + 1, ry));
+    let widx = ry * w.grid_w + (rx + 1);
+    w.colonists[0].intent = ColonistIntent::BuildWall;
+    w.colonists[0].target_wall_tile = Some(widx);
+    w.colonists[0].x = (rx + 1) as f32 * TILE_SIZE as f32 + 32.0;
+    w.colonists[0].y = ry as f32 * TILE_SIZE as f32 + 32.0;
+    w.step_simulation(0.05);
+    assert_eq!(w.walls[widx].state, WallState::WoodBlueprint);
+    assert_eq!(w.colonists[0].intent, ColonistIntent::Idle);
+
+    // Transportista recoge físicamente la madera y la entrega al plano
+    w.colonists[1].stats.strength = 10; // capacidad 5 >= WOOD_WALL_COST (4)
+    w.colonists[1].intent = ColonistIntent::SupplyBuild;
+    w.colonists[1].target_item_id = Some(item_id);
+    w.colonists[1].target_wall_tile = Some(widx);
+    w.colonists[1].x = (rx - 1) as f32 * TILE_SIZE as f32 + 32.0;
+    w.colonists[1].y = ry as f32 * TILE_SIZE as f32 + 32.0;
+    w.colonists[1].target_x = w.colonists[1].x;
+    w.colonists[1].target_y = w.colonists[1].y;
+    for _ in 0..8 {
+        w.step_simulation(0.05);
+    }
+    assert!(w.colonists[1].carrying_item.is_some());
+    for _ in 0..50 {
+        if w.walls[widx].is_material_ready() {
+            break;
+        }
+        w.step_simulation(0.05);
+    }
+    assert_eq!(w.walls[widx].delivered_materials, WOOD_WALL_COST);
+    assert!(w.walls[widx].is_material_ready());
+
+    // Cambio de receta en mesa devuelve al suelo los insumos incompatibles acopiados
+    let bid = w.set_carpenter_bench_tile(rx + 2, ry).expect("bench");
+    {
+        let b = w.benches.iter_mut().find(|b| b.id == bid).unwrap();
+        b.state = BenchState::Built;
+        b.craft_input_stock = 2;
+        b.craft_input_kind = Some(FloorItemKind::Wood);
+    }
+    let items_before_refund = w.floor_items.len();
+    assert!(w.set_bench_recipe(bid, CraftRecipe::Cup as u8));
+    let b = w.benches.iter().find(|b| b.id == bid).unwrap();
+    assert_eq!(b.craft_input_stock, 0);
+    assert_eq!(w.floor_items.len(), items_before_refund + 1);
+}
+
+#[test]
+fn save_load_roundtrip_preserves_world_benches_hydration_and_lua() {
+    let mut w = World::new_with_config(3005, 0, "Aldea OPFS".into(), 320, 180);
+    w.bench_placement_rotation = 3;
+    let rx = (w.refuge_x / TILE_SIZE as f32).floor() as usize;
+    let ry = (w.refuge_y / TILE_SIZE as f32).floor() as usize;
+    let idx = ry * w.grid_w + (rx + 1);
+    w.tiles[idx].kind = TileKind::Earth;
+    w.walls[idx].state = WallState::None;
+
+    let bid = w.set_carpenter_bench_tile(rx + 1, ry).expect("bench");
+    {
+        let b = w.benches.iter_mut().find(|b| b.id == bid).unwrap();
+        b.rotation = 1;
+        b.build_delivered = 4;
+    }
+    w.colonists[0].hydration = 0.42;
+    w.focus_tree.auto_enabled = false;
+    let _ = w.grant_focus_xp(25.0);
+
+    let encoded = w.export_save_data("-- lua test");
+    let (restored, lua_src) = World::import_save_data(&encoded, 320, 180).expect("decode save");
+    assert_eq!(lua_src.as_deref(), Some("-- lua test"));
+    assert_eq!(restored.colony_name, "Aldea OPFS");
+    assert_eq!(restored.bench_placement_rotation, 3);
+    assert!((restored.colonists[0].hydration - 0.42).abs() < 0.01);
+    assert!(!restored.focus_tree.auto_enabled);
+    let rb = restored.benches.iter().find(|b| b.id == bid).unwrap();
+    assert_eq!(rb.rotation, 1);
+    assert_eq!(rb.build_delivered, 4);
 }

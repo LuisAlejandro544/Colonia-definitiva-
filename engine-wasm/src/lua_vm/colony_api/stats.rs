@@ -1,5 +1,5 @@
 // lua_vm/colony_api/stats.rs — Lectura de estadísticas globales y lista de colonos para Lua 5.5.1:
-// implementa `colony.get_stats()` y `colony.get_colonists()` con métricas de stock, carga y profesiones.
+// implementa `colony.get_stats()` y `colony.get_colonists()` con stock, hidratación, suministros y profesiones.
 
 #![allow(non_snake_case)]
 
@@ -15,26 +15,38 @@ use crate::world::{
 use super::super::ffi::{
     lua_State, lua_createtable, lua_seti, set_kv_bool, set_kv_int, set_kv_num, set_kv_str,
 };
-use super::{recipe_has_ingredients, structure_has_materials, with_world};
+use super::{bench_craft_inputs_ready, pick_best_supply_job, with_world};
 
-/// Expone a Lua la tabla de estadísticas en tiempo real de recursos, tareas libres y trabajadores activos.
+/// Expone a Lua la tabla de estadísticas en tiempo real de recursos, tareas listas y sed/hidratación.
 pub(super) unsafe extern "C" fn lua_colony_get_stats(L: *mut lua_State) -> c_int {
-    unsafe { lua_createtable(L, 0, 64) };
+    unsafe { lua_createtable(L, 0, 72) };
     with_world(|w| unsafe {
         let free_walls = w
             .walls
             .iter()
-            .filter(|wc| wc.state == WallState::WoodBlueprint && wc.reserved_by.is_none())
+            .filter(|wc| {
+                wc.state == WallState::WoodBlueprint
+                    && wc.reserved_by.is_none()
+                    && wc.is_material_ready()
+            })
             .count() as i64;
         let free_doors = w
             .walls
             .iter()
-            .filter(|wc| wc.state == WallState::DoorBlueprint && wc.reserved_by.is_none())
+            .filter(|wc| {
+                wc.state == WallState::DoorBlueprint
+                    && wc.reserved_by.is_none()
+                    && wc.is_material_ready()
+            })
             .count() as i64;
         let free_floors = w
             .floors
             .iter()
-            .filter(|fc| fc.state == FloorState::WoodPlankBlueprint && fc.reserved_by.is_none())
+            .filter(|fc| {
+                fc.state == FloorState::WoodPlankBlueprint
+                    && fc.reserved_by.is_none()
+                    && fc.is_material_ready()
+            })
             .count() as i64;
         let free_carpenter_bench_bps = w
             .benches
@@ -43,7 +55,7 @@ pub(super) unsafe extern "C" fn lua_colony_get_stats(L: *mut lua_State) -> c_int
                 b.kind == BenchKind::Carpenter
                     && b.state == BenchState::Blueprint
                     && b.reserved_by.is_none()
-                    && w.wood >= WOOD_BENCH_COST
+                    && b.is_build_material_ready()
             })
             .count() as i64;
         let free_mason_bench_bps = w
@@ -53,7 +65,7 @@ pub(super) unsafe extern "C" fn lua_colony_get_stats(L: *mut lua_State) -> c_int
                 b.kind == BenchKind::Mason
                     && b.state == BenchState::Blueprint
                     && b.reserved_by.is_none()
-                    && w.stone >= MASON_BENCH_STONE_COST
+                    && b.is_build_material_ready()
             })
             .count() as i64;
         let free_bench_bps = free_carpenter_bench_bps + free_mason_bench_bps;
@@ -65,7 +77,7 @@ pub(super) unsafe extern "C" fn lua_colony_get_stats(L: *mut lua_State) -> c_int
                     && b.state == BenchState::Built
                     && b.reserved_by.is_none()
                     && (b.auto_craft || b.queued_orders > 0)
-                    && recipe_has_ingredients(w, b.active_recipe)
+                    && bench_craft_inputs_ready(b)
             })
             .count() as i64;
         let free_mason_craft_benches = w
@@ -76,15 +88,27 @@ pub(super) unsafe extern "C" fn lua_colony_get_stats(L: *mut lua_State) -> c_int
                     && b.state == BenchState::Built
                     && b.reserved_by.is_none()
                     && (b.auto_craft || b.queued_orders > 0)
-                    && recipe_has_ingredients(w, b.active_recipe)
+                    && bench_craft_inputs_ready(b)
             })
             .count() as i64;
         let free_craft_benches = free_carpenter_craft_benches + free_mason_craft_benches;
         let free_structure_bps = w
             .structures
             .iter()
-            .filter(|sc| sc.reserved_by.is_none() && structure_has_materials(w, sc.state))
+            .filter(|sc| sc.reserved_by.is_none() && sc.is_material_ready())
             .count() as i64;
+        let free_supply_build_jobs =
+            if pick_best_supply_job(w, w.refuge_x, w.refuge_y, "build").is_some() {
+                1
+            } else {
+                0
+            };
+        let free_supply_bench_jobs =
+            if pick_best_supply_job(w, w.refuge_x, w.refuge_y, "bench").is_some() {
+                1
+            } else {
+                0
+            };
         let free_farms = w
             .farm_plots
             .iter()
@@ -135,6 +159,8 @@ pub(super) unsafe extern "C" fn lua_colony_get_stats(L: *mut lua_State) -> c_int
                             | ColonistIntent::PlantTree
                             | ColonistIntent::EquipTool
                             | ColonistIntent::PickupItem
+                            | ColonistIntent::SupplyBuild
+                            | ColonistIntent::SupplyBench
                     )
                     && !w.colonists.iter().any(|l| {
                         l.intent == ColonistIntent::RelayOrder
@@ -154,7 +180,14 @@ pub(super) unsafe extern "C" fn lua_colony_get_stats(L: *mut lua_State) -> c_int
         let mut workers_haul = 0i64;
         let mut workers_structure = 0i64;
         let mut workers_plant = 0i64;
+        let mut workers_supply_build = 0i64;
+        let mut workers_supply_bench = 0i64;
+        let mut workers_drink = 0i64;
+        let mut thirsty_colonists = 0i64;
         for c in &w.colonists {
+            if c.hydration < 0.36 {
+                thirsty_colonists += 1;
+            }
             match c.intent {
                 ColonistIntent::GatherWood => workers_chop += 1,
                 ColonistIntent::GatherStone => workers_mine += 1,
@@ -166,6 +199,9 @@ pub(super) unsafe extern "C" fn lua_colony_get_stats(L: *mut lua_State) -> c_int
                 ColonistIntent::TendFarm => workers_farm += 1,
                 ColonistIntent::BuildStructure => workers_structure += 1,
                 ColonistIntent::PlantTree => workers_plant += 1,
+                ColonistIntent::SupplyBuild => workers_supply_build += 1,
+                ColonistIntent::SupplyBench => workers_supply_bench += 1,
+                ColonistIntent::DrinkWater => workers_drink += 1,
                 ColonistIntent::PickupItem | ColonistIntent::HaulToStorage => workers_haul += 1,
                 _ => {}
             }
@@ -229,6 +265,8 @@ pub(super) unsafe extern "C" fn lua_colony_get_stats(L: *mut lua_State) -> c_int
         set_kv_int(L, "statue_blueprints", w.statue_blueprints_count as i64);
         set_kv_int(L, "built_statues", w.built_statues_count as i64);
         set_kv_int(L, "free_structure_blueprints", free_structure_bps);
+        set_kv_int(L, "free_supply_build_jobs", free_supply_build_jobs);
+        set_kv_int(L, "free_supply_bench_jobs", free_supply_bench_jobs);
         set_kv_int(L, "farm_cells", w.farm_cells_count as i64);
         set_kv_int(L, "farm_tasks", w.farm_tasks_count as i64);
         set_kv_int(L, "free_farm_tasks", free_farms);
@@ -254,6 +292,10 @@ pub(super) unsafe extern "C" fn lua_colony_get_stats(L: *mut lua_State) -> c_int
         set_kv_int(L, "workers_haul", workers_haul);
         set_kv_int(L, "workers_structure", workers_structure);
         set_kv_int(L, "workers_plant", workers_plant);
+        set_kv_int(L, "workers_supply_build", workers_supply_build);
+        set_kv_int(L, "workers_supply_bench", workers_supply_bench);
+        set_kv_int(L, "workers_drink", workers_drink);
+        set_kv_int(L, "thirsty_colonists", thirsty_colonists);
         set_kv_int(L, "cycle", w.cycle as i64);
         set_kv_num(L, "time_of_day", w.time_of_day as f64);
         set_kv_int(L, "colonist_count", w.colonists.len() as i64);
@@ -261,12 +303,12 @@ pub(super) unsafe extern "C" fn lua_colony_get_stats(L: *mut lua_State) -> c_int
     1
 }
 
-/// Expone a Lua la lista completa de colonos con sus atributos, carga, herramienta y estado.
+/// Expone a Lua la lista completa de colonos con sus atributos, carga, hidratación, herramienta y estado.
 pub(super) unsafe extern "C" fn lua_colony_get_colonists(L: *mut lua_State) -> c_int {
     with_world(|w| unsafe {
         lua_createtable(L, w.colonists.len() as c_int, 0);
         for (i, col) in w.colonists.iter().enumerate() {
-            lua_createtable(L, 0, 38);
+            lua_createtable(L, 0, 40);
             set_kv_int(L, "id", col.id as i64);
             set_kv_str(L, "name", &col.name);
             set_kv_str(L, "role", &col.role);
@@ -275,6 +317,7 @@ pub(super) unsafe extern "C" fn lua_colony_get_colonists(L: *mut lua_State) -> c
             set_kv_num(L, "home_x", col.home_x as f64);
             set_kv_num(L, "home_y", col.home_y as f64);
             set_kv_num(L, "energy", col.energy as f64);
+            set_kv_num(L, "hydration", col.hydration as f64);
             set_kv_int(L, "carrying", col.carry_amount as i64);
             set_kv_bool(
                 L,
@@ -365,6 +408,9 @@ pub(super) unsafe extern "C" fn lua_colony_get_colonists(L: *mut lua_State) -> c
                 ColonistIntent::RelayOrder => "relay_order",
                 ColonistIntent::BuildStructure => "build_structure",
                 ColonistIntent::PlantTree => "plant_tree",
+                ColonistIntent::DrinkWater => "drink_water",
+                ColonistIntent::SupplyBuild => "supply_build",
+                ColonistIntent::SupplyBench => "supply_bench",
             };
             set_kv_str(L, "state", st);
             lua_seti(L, -2, (i + 1) as i64);

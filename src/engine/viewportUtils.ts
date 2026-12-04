@@ -1,112 +1,147 @@
-// viewportUtils.ts — Utilidades de resolución pixel-art, proyección de puntero, pellizco táctil
-// y bloqueo seguro de orientación horizontal en pantalla completa para móvil.
+// viewportUtils.ts — Utilidades de viewport, resolución interna pixel-art, coordenadas framebuffer,
+// gesto de pellizco táctil (pinch-zoom) y solicitud de pantalla completa horizontal en móvil.
 
 import { MAX_CAMERA_ZOOM, MIN_CAMERA_ZOOM } from './colonyConstants';
 
-/** Calcula el zoom objetivo de cámara a partir de un gesto táctil de pellizco entre dos dedos. */
-export function computePinchZoom(
-  initialZoom: number,
-  initialDistance: number,
-  currentDistance: number,
-  minZoom = MIN_CAMERA_ZOOM,
-  maxZoom = MAX_CAMERA_ZOOM
-): number {
-  const safeInitZoom = Math.min(maxZoom, Math.max(minZoom, Number.isFinite(initialZoom) ? initialZoom : 1));
-  if (
-    !Number.isFinite(initialDistance) ||
-    !Number.isFinite(currentDistance) ||
-    initialDistance <= 1 ||
-    currentDistance <= 0
-  ) {
-    return safeInitZoom;
-  }
-  const scaled = safeInitZoom * (currentDistance / initialDistance);
-  return Math.min(maxZoom, Math.max(minZoom, Number(scaled.toFixed(3))));
+export interface InternalResolution {
+  width: number;
+  height: number;
 }
 
-/** Calcula la resolución interna del framebuffer respetando relación de aspecto y límites pixel art. */
-export function computeInternalResolution(
-  viewportW: number,
-  viewportH: number
-): { width: number; height: number } {
-  const safeW = Math.max(320, viewportW);
-  const safeH = Math.max(200, viewportH);
-  const targetW = Math.min(720, Math.max(360, Math.floor(safeW / 2)));
-  const ratio = safeH / safeW;
-  const targetH = Math.max(180, Math.round(targetW * ratio));
-  return { width: targetW, height: targetH };
+export interface ViewportRectLike {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 }
 
-/** Proyecta coordenadas de puntero del navegador al espacio interno del framebuffer. */
-export function clientToFramebufferCoords(
-  clientX: number,
-  clientY: number,
-  rect: { left: number; top: number; width: number; height: number },
-  fbWidth: number,
-  fbHeight: number
-): { sx: number; sy: number } {
-  const w = Math.max(1, rect.width);
-  const h = Math.max(1, rect.height);
-  const sx = ((clientX - rect.left) / w) * fbWidth;
-  const sy = ((clientY - rect.top) / h) * fbHeight;
-  return { sx, sy };
+export interface FramebufferCoords {
+  sx: number;
+  sy: number;
 }
 
-/** Detecta si un dispositivo móvil está en orientación vertical y conviene sugerir modo horizontal. */
-export function isPortraitWarningNeeded(width: number, height: number): boolean {
-  return width < 768 && height > width * 1.05;
+export interface FullscreenDocumentLike {
+  fullscreenElement?: Element | null;
+  documentElement?: {
+    requestFullscreen?: (options?: { navigationUI?: 'auto' | 'hide' | 'show' }) => Promise<void>;
+  };
 }
 
-export interface FullscreenOrientationResult {
+export interface ScreenOrientationLike {
+  orientation?: {
+    lock?: (orientation: string) => Promise<void>;
+  };
+}
+
+export interface LandscapeFullscreenResult {
   fullscreenRequested: boolean;
   orientationLocked: boolean;
 }
 
-interface FullscreenTargetLike {
-  requestFullscreen?: (options?: { navigationUI?: 'hide' | 'show' | 'auto' }) => Promise<void>;
-  webkitRequestFullscreen?: () => Promise<void> | void;
-}
+/**
+ * Calcula la resolución interna del framebuffer pixel-art preservando la relación de aspecto
+ * dentro de cotas nítidas para escritorio y móvil horizontal.
+ */
+export function computeInternalResolution(
+  viewportWidth: number,
+  viewportHeight: number
+): InternalResolution {
+  const safeW = Math.max(1, Number.isFinite(viewportWidth) ? viewportWidth : 1280);
+  const safeH = Math.max(1, Number.isFinite(viewportHeight) ? viewportHeight : 720);
+  const aspect = safeW / safeH;
 
-interface DocumentFullscreenLike {
-  fullscreenElement?: Element | null;
-  documentElement?: FullscreenTargetLike | null;
-}
+  let width = Math.round(safeW / 2);
+  width = Math.max(360, Math.min(720, width));
+  let height = Math.round(width / aspect);
 
-interface ScreenOrientationLike {
-  orientation?: {
-    lock?: (orientation: 'landscape' | 'landscape-primary') => Promise<void>;
-  } | null;
+  if (height < 180) {
+    height = 180;
+    width = Math.max(360, Math.min(720, Math.round(height * aspect)));
+  }
+
+  return { width, height };
 }
 
 /**
- * Solicita pantalla completa ocultando la barra de navegación del móvil y bloquea orientación horizontal.
- * Maneja de forma segura navegadores sin soporte completo de Orientation Lock API.
+ * Proyecta coordenadas del puntero en el DOM (clientX/clientY) al espacio del framebuffer interno.
+ */
+export function clientToFramebufferCoords(
+  clientX: number,
+  clientY: number,
+  rect: ViewportRectLike,
+  fbWidth: number,
+  fbHeight: number
+): FramebufferCoords {
+  const safeRectW = Math.max(1, rect.width);
+  const safeRectH = Math.max(1, rect.height);
+  const safeFbW = Math.max(1, fbWidth);
+  const safeFbH = Math.max(1, fbHeight);
+
+  const nx = Math.min(1, Math.max(0, (clientX - rect.left) / safeRectW));
+  const ny = Math.min(1, Math.max(0, (clientY - rect.top) / safeRectH));
+
+  return {
+    sx: Math.round(nx * safeFbW),
+    sy: Math.round(ny * safeFbH),
+  };
+}
+
+/**
+ * Escala el nivel de zoom suavemente durante un gesto de pellizco y lo acota a los límites del motor.
+ */
+export function computePinchZoom(
+  initialZoom: number,
+  initialDist: number,
+  currentDist: number
+): number {
+  const clampedInitial = Math.min(MAX_CAMERA_ZOOM, Math.max(MIN_CAMERA_ZOOM, initialZoom));
+  if (
+    !Number.isFinite(initialDist) ||
+    !Number.isFinite(currentDist) ||
+    initialDist <= 0 ||
+    currentDist <= 0
+  ) {
+    return clampedInitial;
+  }
+  const scaled = clampedInitial * (currentDist / initialDist);
+  return Math.min(MAX_CAMERA_ZOOM, Math.max(MIN_CAMERA_ZOOM, Number(scaled.toFixed(4))));
+}
+
+/**
+ * Determina si debe mostrarse el aviso para girar a formato horizontal en pantallas móviles verticales.
+ */
+export function isPortraitWarningNeeded(viewportWidth: number, viewportHeight: number): boolean {
+  return viewportWidth < 768 && viewportHeight > viewportWidth;
+}
+
+/**
+ * Solicita pantalla completa y bloqueo de orientación horizontal de forma segura y tolerante a fallos.
  */
 export async function requestLandscapeFullscreen(
-  doc: DocumentFullscreenLike | undefined = typeof document !== 'undefined' ? document : undefined,
-  scr: ScreenOrientationLike | undefined = typeof screen !== 'undefined' ? screen : undefined
-): Promise<FullscreenOrientationResult> {
+  doc: FullscreenDocumentLike | undefined = typeof document !== 'undefined'
+    ? (document as unknown as FullscreenDocumentLike)
+    : undefined,
+  scr: ScreenOrientationLike | undefined = typeof screen !== 'undefined'
+    ? (screen as unknown as ScreenOrientationLike)
+    : undefined
+): Promise<LandscapeFullscreenResult> {
   let fullscreenRequested = false;
   let orientationLocked = false;
 
-  const root = doc?.documentElement;
-  if (root && !doc?.fullscreenElement) {
-    try {
-      if (typeof root.requestFullscreen === 'function') {
-        await root.requestFullscreen({ navigationUI: 'hide' });
+  if (doc) {
+    if (doc.fullscreenElement) {
+      fullscreenRequested = true;
+    } else if (typeof doc.documentElement?.requestFullscreen === 'function') {
+      try {
+        await doc.documentElement.requestFullscreen({ navigationUI: 'hide' });
         fullscreenRequested = true;
-      } else if (typeof root.webkitRequestFullscreen === 'function') {
-        await root.webkitRequestFullscreen();
-        fullscreenRequested = true;
+      } catch {
+        fullscreenRequested = false;
       }
-    } catch {
-      fullscreenRequested = false;
     }
-  } else if (doc?.fullscreenElement) {
-    fullscreenRequested = true;
   }
 
-  if (scr?.orientation && typeof scr.orientation.lock === 'function') {
+  if (typeof scr?.orientation?.lock === 'function') {
     try {
       await scr.orientation.lock('landscape');
       orientationLocked = true;

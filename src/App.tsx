@@ -22,6 +22,7 @@ import {
   CropKindCode,
   MapSizeCode,
   ZoneBrushMode,
+  nextBenchRotation,
 } from './engine/gameState';
 import { useCanvasControls } from './hooks/useCanvasControls';
 import { useColonyEngine } from './hooks/useColonyEngine';
@@ -58,6 +59,8 @@ export default function App() {
     syncHudNow,
     setupColonyWorld,
     getWorldPreviewPng,
+    exportColonySavePayload,
+    importColonySavePayload,
     canvasRef,
     ctx2dRef,
     webgpuRef,
@@ -92,6 +95,35 @@ export default function App() {
     syncHudNow,
   });
 
+  const handleRotatePreview = useCallback(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    const next = nextBenchRotation(eng.get_bench_rotation_preview());
+    eng.set_bench_rotation_preview(next);
+    gameAudio.playClick();
+    needsStaticRenderRef.current = true;
+    syncHudNow();
+  }, [engineRef, needsStaticRenderRef, syncHudNow]);
+
+  const handleRotateBench = useCallback(
+    (benchId: number) => {
+      if (engineRef.current?.rotate_bench(benchId)) {
+        gameAudio.playClick();
+        needsStaticRenderRef.current = true;
+        syncHudNow();
+      }
+    },
+    [engineRef, needsStaticRenderRef, syncHudNow]
+  );
+
+  const handleRotateKey = useCallback(() => {
+    if (hud.selectedBench) {
+      handleRotateBench(hud.selectedBench.id);
+    } else if (zoneBrush === 'build_bench' || zoneBrush === 'build_mason_bench') {
+      handleRotatePreview();
+    }
+  }, [handleRotateBench, handleRotatePreview, hud.selectedBench, zoneBrush]);
+
   const { clearKeys } = useGameLoop({
     engineRef,
     canvasRef,
@@ -111,6 +143,7 @@ export default function App() {
     setHud,
     syncHudNow,
     onClearDrag: clearDrag,
+    onRotateKey: handleRotateKey,
   });
 
   const launchNewColony = useCallback(
@@ -150,6 +183,19 @@ export default function App() {
     }
   };
 
+  const handleLoadSavedColony = useCallback(
+    (payload: string): boolean => {
+      if (!importColonySavePayload(payload)) return false;
+      clearKeys();
+      gameAudio.playStart();
+      setZoneBrush('inspect');
+      setActiveModal('none');
+      setScreen('playing');
+      return true;
+    },
+    [clearKeys, importColonySavePayload, setScreen]
+  );
+
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#0e1111]">
       <canvas
@@ -183,6 +229,7 @@ export default function App() {
             gameAudio.playClick();
             setActiveModal('setup');
           }}
+          onLoadSavedColony={handleLoadSavedColony}
           onOpenAtlas={() => {
             gameAudio.playClick();
             setActiveModal('atlas');
@@ -237,6 +284,8 @@ export default function App() {
               syncHudNow();
             }
           }}
+          onRotateBench={handleRotateBench}
+          onRotatePreview={handleRotatePreview}
           onRandomStorageZone={handleRandomStorageZone}
           onCloseInspector={() => {
             engineRef.current?.clear_selection();
@@ -299,9 +348,11 @@ export default function App() {
       {screen === 'paused' && activeModal === 'none' && (
         <PauseModal
           colonyName={hud.colonyName}
+          biomeName={hud.biomeName}
           mapSizeLabel={hud.mapSizeLabel}
           seed={hud.seed}
           cycle={hud.cycle}
+          colonists={hud.colonists}
           wood={hud.wood}
           stone={hud.stone}
           food={hud.food}
@@ -326,6 +377,8 @@ export default function App() {
             gameAudio.playClick();
             setScreen('title');
           }}
+          onExportSaveData={exportColonySavePayload}
+          onLoadSaveData={handleLoadSavedColony}
         />
       )}
 

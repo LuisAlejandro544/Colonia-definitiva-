@@ -30,6 +30,8 @@ interface GameHudProps {
   onSetBenchRecipe: (benchId: number, recipeCode: CraftRecipeCode) => void;
   onQueueBenchOrder: (benchId: number, delta: number) => void;
   onToggleBenchAuto: (benchId: number) => void;
+  onRotateBench: (benchId: number) => void;
+  onRotatePreview: () => void;
   onRandomStorageZone: () => void;
   onCloseInspector: () => void;
   onToggleProfession: (colonistId: number, profCode: number) => void;
@@ -60,6 +62,8 @@ export function GameHud({
   onSetBenchRecipe,
   onQueueBenchOrder,
   onToggleBenchAuto,
+  onRotateBench,
+  onRotatePreview,
   onRandomStorageZone,
   onCloseInspector,
   onToggleProfession,
@@ -140,6 +144,7 @@ export function GameHud({
                   onSetBenchRecipe={onSetBenchRecipe}
                   onQueueBenchOrder={onQueueBenchOrder}
                   onToggleBenchAuto={onToggleBenchAuto}
+                  onRotateBench={onRotateBench}
                   onCloseInspector={onCloseInspector}
                 />
               )}
@@ -166,11 +171,13 @@ export function GameHud({
           <BrushToolbar
             zoneBrush={zoneBrush}
             selectedCrop={selectedCrop}
+            benchRotation={hud.benchPlacementRotation}
             potatoSeeds={hud.potatoSeeds}
             carrotSeeds={hud.carrotSeeds}
             treeSaplings={hud.treeSaplings}
             onChangeZoneBrush={onChangeZoneBrush}
             onChangeSelectedCrop={onChangeSelectedCrop}
+            onRotatePreview={onRotatePreview}
             onRandomStorageZone={onRandomStorageZone}
           />
         </div>

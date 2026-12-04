@@ -117,3 +117,21 @@ export function formatDayPhaseLabel(timeOfDay: number): string {
   if (t < 0.82) return 'Ocaso';
   return 'Penumbra';
 }
+
+/** Orientaciones cardinales válidas (0=Sur, 1=Este, 2=Norte, 3=Oeste) para mesas artesanales. */
+export type BenchRotationCode = 0 | 1 | 2 | 3;
+
+/** Etiquetas en español para las cuatro orientaciones de Mesa de Carpintero y Mesa de Cantero. */
+export const BENCH_ROTATION_LABELS = ['Sur', 'Este', 'Norte', 'Oeste'] as const;
+
+/** Devuelve el nombre cardinal en español correspondiente a un código de rotación de mesa. */
+export function formatBenchRotationLabel(rot: number): string {
+  const normalized = ((Math.trunc(rot) % 4) + 4) % 4;
+  return BENCH_ROTATION_LABELS[normalized];
+}
+
+/** Avanza 90° en sentido horario la orientación de una mesa artesanal (0 -> 1 -> 2 -> 3 -> 0). */
+export function nextBenchRotation(rot: number): BenchRotationCode {
+  return (((Math.trunc(rot) % 4) + 4 + 1) % 4) as BenchRotationCode;
+}
+

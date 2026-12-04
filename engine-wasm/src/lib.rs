@@ -356,6 +356,40 @@ impl ColonyEngine {
         self.world.toggle_bench_auto(bench_id)
     }
 
+    /// Ajusta la orientación previa (0=Sur, 1=Este, 2=Norte, 3=Oeste) al emplazar mesas nuevas.
+    pub fn set_bench_rotation_preview(&mut self, rot: u8) {
+        self.world.set_bench_placement_rotation(rot);
+    }
+
+    /// Devuelve la orientación actual de previsualización (0..=3) para mesas nuevas.
+    pub fn get_bench_rotation_preview(&self) -> u8 {
+        self.world.bench_placement_rotation % 4
+    }
+
+    /// Rota 90° en sentido horario una mesa artesanal (plano o construida) existente.
+    pub fn rotate_bench(&mut self, bench_id: u32) -> bool {
+        self.world.rotate_bench(bench_id)
+    }
+
+    /// Exporta el estado completo del mundo y su script Lua activo para almacenamiento en OPFS.
+    pub fn export_save_data(&self) -> String {
+        self.world.export_save_data(&self.lua.script_source)
+    }
+
+    /// Restaura el mundo y su IA Lua desde datos previamente exportados para OPFS.
+    pub fn import_save_data(&mut self, raw: &str) -> bool {
+        let Some((loaded, saved_lua)) =
+            World::import_save_data(raw, self.world.fb_w, self.world.fb_h)
+        else {
+            return false;
+        };
+        self.world = loaded;
+        if let Some(src) = saved_lua {
+            let _ = self.lua.load_script(&mut self.world, &src);
+        }
+        true
+    }
+
     /// Marca o actualiza una parcela de cultivo (`crop_code`: 0=Papas, 1=Zanahorias) bajo el puntero.
     pub fn set_farm_zone_screen(&mut self, sx: f32, sy: f32, crop_code: u8) -> bool {
         let (wx, wy) = self.screen_to_world(sx, sy);

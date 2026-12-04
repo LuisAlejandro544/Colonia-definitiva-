@@ -153,6 +153,38 @@ pub enum ColonistIntent {
     RelayOrder = 16,
     BuildStructure = 17,
     PlantTree = 18,
+    DrinkWater = 19,
+    SupplyBuild = 20,
+    SupplyBench = 21,
+}
+
+impl ColonistIntent {
+    pub fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::Wander,
+            2 => Self::GatherWood,
+            3 => Self::GatherStone,
+            4 => Self::GatherFood,
+            5 => Self::EquipTool,
+            6 => Self::PickupItem,
+            7 => Self::HaulToStorage,
+            8 => Self::Rest,
+            9 => Self::Sleep,
+            10 => Self::BuildWall,
+            11 => Self::TendFarm,
+            12 => Self::CutShrub,
+            13 => Self::BuildFloor,
+            14 => Self::BuildBench,
+            15 => Self::CraftCarpenter,
+            16 => Self::RelayOrder,
+            17 => Self::BuildStructure,
+            18 => Self::PlantTree,
+            19 => Self::DrinkWater,
+            20 => Self::SupplyBuild,
+            21 => Self::SupplyBench,
+            _ => Self::Idle,
+        }
+    }
 }
 
 /// Valida que la herramienta equipada sea compatible con la labor:
@@ -221,6 +253,7 @@ pub struct Colonist {
     pub carrying_item: Option<FloorItemKind>,
     pub carry_amount: i32,
     pub energy: f32,
+    pub hydration: f32, // 1.0 = hidratado, 0.0 = sed extrema
     /// Cache perezosa de 96 frames (6 animaciones x 4 direcciones x 4 frames); se sintetiza bajo demanda
     pub(in crate::world) frames: Vec<Option<Sprite>>,
 }

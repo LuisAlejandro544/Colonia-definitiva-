@@ -5,13 +5,13 @@
 use crate::pixel_art::ColonistAnim;
 
 use super::super::pathfinding::{
-    eject_point_outside_walls, is_body_wall_blocked_slice, move_with_wall_slide_slice,
+    eject_point_outside_walls, find_nearest_river_drink_spot_slice, is_body_wall_blocked_slice,
+    move_with_wall_slide_slice,
 };
 use super::super::types::{
-    tool_compatible_with_intent, BenchKind, BenchState, Colonist, ColonistIntent, CraftRecipe,
-    CropStage, FloorItemKind, FloorState, ProfessionKind, StructureState, TileBiome, TileCell,
-    TileKind, WallState, COLONIST_HOME_LEASH_RADIUS, MASON_BENCH_STONE_COST, PLANK_FLOOR_COST,
-    TILE_SIZE, WOOD_BENCH_COST, WOOD_DOOR_PLANK_COST, WOOD_WALL_COST,
+    tool_compatible_with_intent, BenchState, Colonist, ColonistIntent, CropStage, FloorItemKind,
+    FloorState, ProfessionKind, TileBiome, TileCell, TileKind, COLONIST_HOME_LEASH_RADIUS,
+    TILE_SIZE,
 };
 use super::{vector_to_facing, ColonistTickMults, SimContext, SimStepEnv};
 
@@ -86,7 +86,7 @@ pub(super) fn compute_colonist_env(
                 false,
             )
         };
-    let in_sea = cell_kind.kind == TileKind::Sea;
+    let in_sea = cell_kind.kind.is_water();
     let on_mud = !on_plank_floor && cell_kind.kind == TileKind::Earth && cell_kind.variant == 2;
     let floor_speed_mult = if on_plank_floor { 1.25 } else { 1.0 };
 
@@ -157,6 +157,57 @@ pub(super) fn handle_pre_execution(
         col.anim = ColonistAnim::Sleep;
     }
 
+    // Drenaje continuo de hidratación (menor cuando reposa/duerme, nunca drena mientras bebe agua)
+    if col.intent != ColonistIntent::DrinkWater {
+        let hyd_drain = if matches!(
+            col.intent,
+            ColonistIntent::Idle | ColonistIntent::Rest | ColonistIntent::Sleep
+        ) {
+            0.0018
+        } else {
+            0.0048
+        };
+        col.hydration = (col.hydration - dt * hyd_drain * mults.stat_drain).clamp(0.0, 1.0);
+    }
+
+    // 0b. Interrupción automática por sed extrema (hydration <= 0.05) rumbo al río más cercano
+    if col.hydration <= 0.05
+        && !matches!(
+            col.intent,
+            ColonistIntent::Sleep | ColonistIntent::DrinkWater
+        )
+        && let Some((_, rx, ry)) = find_nearest_river_drink_spot_slice(
+            col.x,
+            col.y,
+            env.gw,
+            env.gh,
+            ctx.tiles,
+            ctx.walls,
+        )
+    {
+        release_col_reservations(col, ctx);
+        if let Some(carried) = col.carrying_item.take() {
+            let amt = col.carry_amount.max(1);
+            ctx.events
+                .drop_events
+                .push((carried, col.x, col.y, amt, false));
+            col.carry_amount = 0;
+            col.rebuild_sprite_cache();
+            ctx.events.changed_storage = true;
+        }
+        col.target_prop_id = None;
+        col.work_progress = 0.0;
+        col.stuck_timer = 0.0;
+        col.idle_timer = 0.0;
+        col.order_confirmed = true;
+        col.order_wait_timer = 0.0;
+        col.intent = ColonistIntent::DrinkWater;
+        col.target_x = rx;
+        col.target_y = ry;
+        col.last_dist_to_target = ((rx - col.x).powi(2) + (ry - col.y).powi(2)).sqrt();
+        col.wp_refresh_timer = 0.0;
+    }
+
     // Si un colono no-líder tiene una orden laboral sin confirmar, espera al Líder (timeout 6.5s)
     if Some(col.id) == env.leader_id {
         col.order_confirmed = true;
@@ -178,6 +229,8 @@ pub(super) fn handle_pre_execution(
                 | ColonistIntent::PlantTree
                 | ColonistIntent::EquipTool
                 | ColonistIntent::PickupItem
+                | ColonistIntent::SupplyBuild
+                | ColonistIntent::SupplyBench
         );
     if awaits_leader_order {
         col.order_wait_timer += dt;
@@ -406,6 +459,14 @@ pub(super) fn handle_pre_execution(
     // 2. Acercarse al objetivo con deslizamiento lateral
     let reach_dist = match col.intent {
         ColonistIntent::EquipTool | ColonistIntent::PickupItem => 24.0,
+        ColonistIntent::SupplyBuild | ColonistIntent::SupplyBench => {
+            if col.carrying_item.is_some() {
+                44.0
+            } else {
+                24.0
+            }
+        }
+        ColonistIntent::DrinkWater => 34.0,
         ColonistIntent::GatherWood
         | ColonistIntent::GatherStone
         | ColonistIntent::GatherFood
@@ -525,68 +586,33 @@ fn validate_active_target(col: &mut Colonist, ctx: &mut SimContext<'_>) -> bool 
     }
 
     if col.intent == ColonistIntent::BuildWall {
-        let wall_st = col
+        let ready = col
             .target_wall_tile
             .and_then(|idx| ctx.walls.get(idx))
-            .map(|w| w.state);
-        let has_mat = match wall_st {
-            Some(WallState::WoodBlueprint) => {
-                (col.carrying_item.is_some_and(|k| k.is_wood())
-                    && col.carry_amount >= WOOD_WALL_COST)
-                    || ctx.stock.wood >= WOOD_WALL_COST
-            }
-            Some(WallState::DoorBlueprint) => {
-                (col.carrying_item == Some(FloorItemKind::WoodenDoor) && col.carry_amount >= 1)
-                    || ctx.stock.doors >= 1
-                    || (col.carrying_item == Some(FloorItemKind::Plank)
-                        && col.carry_amount >= WOOD_DOOR_PLANK_COST)
-                    || ctx.stock.planks >= WOOD_DOOR_PLANK_COST
-            }
-            _ => false,
-        };
-        if !has_mat {
+            .is_some_and(|w| w.is_material_ready());
+        if !ready {
             abort_invalid_target(col, ctx);
             return false;
         }
     }
 
     if col.intent == ColonistIntent::BuildFloor {
-        let valid = col
+        let ready = col
             .target_floor_tile
             .and_then(|idx| ctx.floors.get(idx))
-            .is_some_and(|f| f.state == FloorState::WoodPlankBlueprint);
-        let has_planks = (col.carrying_item == Some(FloorItemKind::Plank)
-            && col.carry_amount >= PLANK_FLOOR_COST)
-            || ctx.stock.planks >= PLANK_FLOOR_COST;
-        if !valid || !has_planks {
+            .is_some_and(|f| f.state == FloorState::WoodPlankBlueprint && f.is_material_ready());
+        if !ready {
             abort_invalid_target(col, ctx);
             return false;
         }
     }
 
     if col.intent == ColonistIntent::BuildBench {
-        let target_kind = col
+        let ready = col
             .target_bench_id
-            .and_then(|bid| {
-                ctx.benches
-                    .iter()
-                    .find(|b| b.id == bid && b.state == BenchState::Blueprint)
-            })
-            .map(|b| b.kind);
-        let has_mat = match target_kind {
-            Some(BenchKind::Carpenter) => {
-                (col.carrying_item.is_some_and(|k| k.is_wood())
-                    && col.carry_amount >= WOOD_BENCH_COST)
-                    || ctx.stock.wood >= WOOD_BENCH_COST
-            }
-            Some(BenchKind::Mason) => {
-                (col.carrying_item == Some(FloorItemKind::Stone)
-                    && col.carry_amount >= MASON_BENCH_STONE_COST)
-                    || ctx.stock.stone >= MASON_BENCH_STONE_COST
-            }
-            None => false,
-        };
-        if !has_mat {
+            .and_then(|bid| ctx.benches.iter().find(|b| b.id == bid))
+            .is_some_and(|b| b.state == BenchState::Blueprint && b.is_build_material_ready());
+        if !ready {
             abort_invalid_target(col, ctx);
             return false;
         }
@@ -598,15 +624,11 @@ fn validate_active_target(col: &mut Colonist, ctx: &mut SimContext<'_>) -> bool 
             .and_then(|bid| ctx.benches.iter().find(|b| b.id == bid))
             .is_some_and(|b| {
                 let need = b.active_recipe.ingredient_cost();
-                let has_ing = match b.active_recipe {
-                    CraftRecipe::Planks => ctx.stock.wood >= need,
-                    CraftRecipe::StoneBricks => ctx.stock.stone >= need,
-                    CraftRecipe::Furnace | CraftRecipe::Statue => ctx.stock.bricks >= need,
-                    _ => ctx.stock.planks >= need,
-                };
                 b.state == BenchState::Built
                     && (b.auto_craft || b.queued_orders > 0)
-                    && has_ing
+                    && b.craft_input_stock >= need
+                    && b.craft_input_kind
+                        .is_none_or(|k| b.active_recipe.matches_ingredient(k))
             });
         if !valid {
             abort_invalid_target(col, ctx);
@@ -615,22 +637,81 @@ fn validate_active_target(col: &mut Colonist, ctx: &mut SimContext<'_>) -> bool 
     }
 
     if col.intent == ColonistIntent::BuildStructure {
-        let st_kind = col
+        let ready = col
             .target_structure_tile
             .and_then(|idx| ctx.structures.get(idx))
-            .map(|s| s.state);
-        let has_mat = match st_kind {
-            Some(StructureState::FurnaceBlueprint) => {
-                (col.carrying_item == Some(FloorItemKind::FurnaceItem) && col.carry_amount >= 1)
-                    || ctx.stock.furnaces >= 1
-            }
-            Some(StructureState::StatueBlueprint) => {
-                (col.carrying_item == Some(FloorItemKind::StatueItem) && col.carry_amount >= 1)
-                    || ctx.stock.statues >= 1
-            }
-            _ => false,
+            .is_some_and(|s| s.is_material_ready());
+        if !ready {
+            abort_invalid_target(col, ctx);
+            return false;
+        }
+    }
+
+    if col.intent == ColonistIntent::SupplyBuild {
+        let target_missing = if let Some(widx) = col.target_wall_tile {
+            ctx.walls
+                .get(widx)
+                .is_some_and(|w| w.required_materials() > 0 && !w.is_material_ready())
+        } else if let Some(flidx) = col.target_floor_tile {
+            ctx.floors
+                .get(flidx)
+                .is_some_and(|f| f.state == FloorState::WoodPlankBlueprint && !f.is_material_ready())
+        } else if let Some(bid) = col.target_bench_id {
+            ctx.benches
+                .iter()
+                .find(|b| b.id == bid && b.state == BenchState::Blueprint)
+                .is_some_and(|b| !b.is_build_material_ready())
+        } else if let Some(sidx) = col.target_structure_tile {
+            ctx.structures
+                .get(sidx)
+                .is_some_and(|s| s.required_materials() > 0 && !s.is_material_ready())
+        } else {
+            false
         };
-        if !has_mat {
+
+        let valid = if col.carrying_item.is_some() {
+            col.target_wall_tile.is_some()
+                || col.target_floor_tile.is_some()
+                || col.target_bench_id.is_some()
+                || col.target_structure_tile.is_some()
+        } else {
+            let has_item = col
+                .target_item_id
+                .and_then(|iid| ctx.floor_items.iter().find(|it| it.id == iid))
+                .is_some_and(|it| it.amount > 0);
+            target_missing && has_item
+        };
+        if !valid {
+            abort_invalid_target(col, ctx);
+            return false;
+        }
+    }
+
+    if col.intent == ColonistIntent::SupplyBench {
+        let bench_ok = col
+            .target_bench_id
+            .and_then(|bid| ctx.benches.iter().find(|b| b.id == bid))
+            .map(|b| {
+                (
+                    b.state == BenchState::Built && (b.auto_craft || b.queued_orders > 0),
+                    b.active_recipe,
+                    b.craft_input_stock,
+                )
+            });
+        let valid = if let Some((active, recipe, stock)) = bench_ok {
+            if col.carrying_item.is_some() {
+                active
+            } else {
+                let item_ok = col
+                    .target_item_id
+                    .and_then(|iid| ctx.floor_items.iter().find(|it| it.id == iid))
+                    .is_some_and(|it| it.amount > 0 && recipe.matches_ingredient(it.kind));
+                active && stock < recipe.ingredient_cost() && item_ok
+            }
+        } else {
+            false
+        };
+        if !valid {
             abort_invalid_target(col, ctx);
             return false;
         }

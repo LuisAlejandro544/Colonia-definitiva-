@@ -6,6 +6,7 @@ pub mod focus;
 mod inventory;
 pub mod pathfinding;
 pub mod render;
+pub mod save_load;
 pub mod sim;
 pub mod types;
 pub mod worldgen;
@@ -121,6 +122,7 @@ pub struct World {
     pub selected_floor_tile: Option<usize>,
     pub selected_structure_tile: Option<usize>,
     pub drag_preview: DragPreviewState,
+    pub bench_placement_rotation: u8,
 
     pub leader_criterion: LeaderCriterion,
     pub leader_id: Option<u32>,
@@ -259,6 +261,7 @@ impl World {
             selected_floor_tile: None,
             selected_structure_tile: None,
             drag_preview: DragPreviewState::default(),
+            bench_placement_rotation: 0,
             leader_criterion: LeaderCriterion::Strongest,
             leader_id: None,
             focus_tree: FocusTreeState::new_default(),

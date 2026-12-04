@@ -46,17 +46,33 @@ pub enum TileKind {
     Sea = 0,
     Earth = 1,
     Stone = 2,
+    River = 3,
+}
+
+impl TileKind {
+    /// Devuelve verdadero si la loseta contiene agua (mar o río de agua dulce).
+    #[inline]
+    pub fn is_water(self) -> bool {
+        matches!(self, TileKind::Sea | TileKind::River)
+    }
+
+    /// Devuelve verdadero si la loseta es tierra firme transitable (no mar ni río).
+    #[inline]
+    pub fn is_land(self) -> bool {
+        !self.is_water()
+    }
 }
 
 /// Bioma espacial local de cada loseta para determinar árboles y paleta orgánica.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TileBiome {
-    OakForest = 0,     // Bosque de Roble -> Madera de Roble
-    PineTaiga = 1,     // Taiga de Pinos -> Madera de Pino
-    WillowSwamp = 2,   // Pantano de Sauces -> Madera de Sauce
-    PalmCoast = 3,     // Costa de Palmas -> Madera de Palma
-    RockyHighland = 4, // Sierra Rocosa -> Menas y Pino
-    DeepSea = 5,       // Mar
+    OakForest = 0,       // Bosque de Roble -> Madera de Roble
+    PineTaiga = 1,       // Taiga de Pinos -> Madera de Pino
+    WillowSwamp = 2,     // Pantano de Sauces -> Madera de Sauce
+    PalmCoast = 3,       // Costa de Palmas -> Madera de Palma
+    RockyHighland = 4,   // Sierra Rocosa -> Menas y Pino
+    DeepSea = 5,         // Mar
+    FreshwaterRiver = 6, // Río o lago de agua dulce
 }
 
 impl TileBiome {
@@ -68,6 +84,7 @@ impl TileBiome {
             TileBiome::PalmCoast => "Costa de Palmas",
             TileBiome::RockyHighland => "Sierra Rocosa",
             TileBiome::DeepSea => "Mar Abierto",
+            TileBiome::FreshwaterRiver => "Río de Agua Dulce",
         }
     }
 }

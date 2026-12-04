@@ -29,6 +29,7 @@ import {
   computePinchZoom,
   computeRectTiles,
   createInitialHudSnapshot,
+  formatBenchRotationLabel,
   formatColonistStatSummary,
   formatDayPhaseLabel,
   formatSeedSummary,
@@ -38,10 +39,17 @@ import {
   getCategoryForBrush,
   getDragSelectionSummary,
   isPortraitWarningNeeded,
+  nextBenchRotation,
   requestLandscapeFullscreen,
   sanitizeColonyName,
   sanitizeSeedInput,
 } from './gameState.ts';
+import {
+  OPFS_SAVES_DIR,
+  formatSaveTimestampEs,
+  normalizeSaveSlotKey,
+  parseSaveSlotMeta,
+} from './opfsStorage.ts';
 import { WEBGPU_PRESENT_WGSL, selectRendererKind } from './webgpuRenderer.ts';
 
 test('generateCryptoRandomSeed produces valid non-zero varying seeds', () => {
@@ -328,3 +336,49 @@ test('BRUSH_CATEGORIES and RimWorld drag helpers compute line, rect and single s
   assert.equal(furnaceDrag.tileCount, 1);
   assert.equal(furnaceDrag.costSummary, '1 Horno portátil');
 });
+
+test('bench rotation helpers cycle 4 cardinal orientations and HUD snapshot defaults rivers and thirst', () => {
+  assert.equal(formatBenchRotationLabel(0), 'Sur');
+  assert.equal(formatBenchRotationLabel(1), 'Este');
+  assert.equal(formatBenchRotationLabel(2), 'Norte');
+  assert.equal(formatBenchRotationLabel(3), 'Oeste');
+  assert.equal(formatBenchRotationLabel(-1), 'Oeste');
+
+  assert.equal(nextBenchRotation(0), 1);
+  assert.equal(nextBenchRotation(1), 2);
+  assert.equal(nextBenchRotation(2), 3);
+  assert.equal(nextBenchRotation(3), 0);
+
+  const hud = createInitialHudSnapshot();
+  assert.equal(hud.riverTiles, 0);
+  assert.equal(hud.benchPlacementRotation, 0);
+  assert.equal(hud.thirstyColonists, 0);
+});
+
+test('OPFS save slot key normalization, timestamp formatting and metadata parser validate safely', () => {
+  assert.equal(OPFS_SAVES_DIR, 'silt-raiz-saves');
+  assert.equal(normalizeSaveSlotKey('  Colonia Río Áureo #1 '), 'colonia-rio-aureo-1');
+  assert.equal(normalizeSaveSlotKey('***'), 'colonia');
+  assert.match(formatSaveTimestampEs(Date.UTC(2026, 4, 10, 14, 5)), /\d{2}\/\d{2} \d{2}:\d{2}/);
+  assert.equal(formatSaveTimestampEs(-1), 'Fecha desconocida');
+
+  const validJson = JSON.stringify({
+    slotId: 'valleverde',
+    colonyName: 'Valleverde',
+    biomeName: 'Continente Templado',
+    mapSizeLabel: 'Mediano (44×44)',
+    seed: 123456,
+    cycle: 4,
+    colonists: 6,
+    savedAtMs: 1700000000000,
+    payload: 'SILT_RAIZ_SAVE_V1\nMETA|123456',
+  });
+  const parsed = parseSaveSlotMeta(validJson);
+  assert.ok(parsed);
+  assert.equal(parsed?.colonyName, 'Valleverde');
+  assert.equal(parsed?.cycle, 4);
+
+  assert.equal(parseSaveSlotMeta('{invalid json'), null);
+  assert.equal(parseSaveSlotMeta(JSON.stringify({ slotId: 'x', colonyName: 'Y', payload: 'BAD' })), null);
+});
+

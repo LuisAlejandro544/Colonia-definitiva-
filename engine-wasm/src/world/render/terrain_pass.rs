@@ -5,7 +5,9 @@ use crate::pixel_art::rgba;
 
 use super::super::types::{CropKind, CropStage, FloorState, TileKind, WallState, TILE_SIZE};
 use super::super::World;
-use super::primitives::{blit_sprite, draw_zone_border, fill_world_rect};
+use super::primitives::{
+    blit_sprite, draw_pixel_text_badge, draw_zone_border, fill_world_rect,
+};
 use super::RenderView;
 
 /// Dibuja todas las losetas visibles de terreno, bordes costeros, suelos, zonas y cultivos.
@@ -24,6 +26,9 @@ pub(super) fn render_terrain_and_zones(world: &mut World, view: &RenderView) {
             let cell = world.tiles[idx];
             let sprite = match cell.kind {
                 TileKind::Sea => &world.atlas.sea[(cell.variant as usize) % world.atlas.sea.len()],
+                TileKind::River => {
+                    &world.atlas.river[(cell.variant as usize) % world.atlas.river.len()]
+                }
                 TileKind::Earth => {
                     &world.atlas.earth[(cell.variant as usize) % world.atlas.earth.len()]
                 }
@@ -85,15 +90,31 @@ pub(super) fn render_terrain_and_zones(world: &mut World, view: &RenderView) {
                 }
             }
 
-            if cell.kind != TileKind::Sea {
-                let north_sea =
-                    uty > 0 && world.tiles[(uty - 1) * world.grid_w + utx].kind == TileKind::Sea;
-                let west_sea =
-                    utx > 0 && world.tiles[uty * world.grid_w + (utx - 1)].kind == TileKind::Sea;
-                let east_sea = (utx + 1) < world.grid_w
-                    && world.tiles[uty * world.grid_w + (utx + 1)].kind == TileKind::Sea;
+            if cell.kind.is_land() {
+                let north_kind = if uty > 0 {
+                    Some(world.tiles[(uty - 1) * world.grid_w + utx].kind)
+                } else {
+                    None
+                };
+                let west_kind = if utx > 0 {
+                    Some(world.tiles[uty * world.grid_w + (utx - 1)].kind)
+                } else {
+                    None
+                };
+                let east_kind = if (utx + 1) < world.grid_w {
+                    Some(world.tiles[uty * world.grid_w + (utx + 1)].kind)
+                } else {
+                    None
+                };
 
-                if north_sea {
+                if let Some(nk) = north_kind
+                    && nk.is_water()
+                {
+                    let edge_c = if nk == TileKind::River {
+                        rgba(82, 108, 72, 190)
+                    } else {
+                        rgba(96, 82, 62, 210)
+                    };
                     fill_world_rect(
                         &mut world.framebuffer,
                         w,
@@ -102,13 +123,20 @@ pub(super) fn render_terrain_and_zones(world: &mut World, view: &RenderView) {
                         wy,
                         64.0,
                         4.0,
-                        rgba(96, 82, 62, 210),
+                        edge_c,
                         view_l,
                         view_t,
                         zoom,
                     );
                 }
-                if west_sea {
+                if let Some(wk) = west_kind
+                    && wk.is_water()
+                {
+                    let edge_c = if wk == TileKind::River {
+                        rgba(82, 108, 72, 190)
+                    } else {
+                        rgba(96, 82, 62, 210)
+                    };
                     fill_world_rect(
                         &mut world.framebuffer,
                         w,
@@ -117,13 +145,20 @@ pub(super) fn render_terrain_and_zones(world: &mut World, view: &RenderView) {
                         wy,
                         4.0,
                         64.0,
-                        rgba(96, 82, 62, 210),
+                        edge_c,
                         view_l,
                         view_t,
                         zoom,
                     );
                 }
-                if east_sea {
+                if let Some(ek) = east_kind
+                    && ek.is_water()
+                {
+                    let edge_c = if ek == TileKind::River {
+                        rgba(74, 98, 66, 190)
+                    } else {
+                        rgba(84, 72, 54, 210)
+                    };
                     fill_world_rect(
                         &mut world.framebuffer,
                         w,
@@ -132,7 +167,7 @@ pub(super) fn render_terrain_and_zones(world: &mut World, view: &RenderView) {
                         wy,
                         4.0,
                         64.0,
-                        rgba(84, 72, 54, 210),
+                        edge_c,
                         view_l,
                         view_t,
                         zoom,
@@ -194,7 +229,7 @@ pub(super) fn render_terrain_and_zones(world: &mut World, view: &RenderView) {
                 }
             }
 
-            if cell.kind != TileKind::Sea && (uty + 1) < world.grid_h {
+            if cell.kind.is_land() && (uty + 1) < world.grid_h {
                 let south = world.tiles[(uty + 1) * world.grid_w + utx];
                 if south.kind == TileKind::Sea {
                     let cliff_col = if cell.kind == TileKind::Stone {
@@ -224,6 +259,33 @@ pub(super) fn render_terrain_and_zones(world: &mut World, view: &RenderView) {
                         60.0,
                         2.0,
                         rgba(104, 158, 156, 150),
+                        view_l,
+                        view_t,
+                        zoom,
+                    );
+                } else if south.kind == TileKind::River {
+                    fill_world_rect(
+                        &mut world.framebuffer,
+                        w,
+                        h,
+                        wx,
+                        wy + 58.0,
+                        64.0,
+                        6.0,
+                        rgba(62, 74, 58, 220),
+                        view_l,
+                        view_t,
+                        zoom,
+                    );
+                    fill_world_rect(
+                        &mut world.framebuffer,
+                        w,
+                        h,
+                        wx + 2.0,
+                        wy + 64.0,
+                        60.0,
+                        2.0,
+                        rgba(128, 206, 222, 150),
                         view_l,
                         view_t,
                         zoom,
@@ -319,6 +381,46 @@ pub(super) fn render_terrain_and_zones(world: &mut World, view: &RenderView) {
                         view_t,
                         zoom,
                     );
+                    if floor_cell.delivered_materials > 0 {
+                        let mat_txt = format!(
+                            "{}/{}",
+                            floor_cell.delivered_materials,
+                            floor_cell.required_materials()
+                        );
+                        draw_pixel_text_badge(
+                            &mut world.framebuffer,
+                            w,
+                            h,
+                            wx + 18.0,
+                            wy + 40.0,
+                            &mat_txt,
+                            rgba(246, 224, 148, 255),
+                            rgba(14, 18, 18, 210),
+                            view_l,
+                            view_t,
+                            zoom,
+                        );
+                    }
+                    if floor_cell.delivered_materials > 0 {
+                        let mat_txt = format!(
+                            "{}/{}",
+                            floor_cell.delivered_materials,
+                            floor_cell.required_materials()
+                        );
+                        draw_pixel_text_badge(
+                            &mut world.framebuffer,
+                            w,
+                            h,
+                            wx + 18.0,
+                            wy + 40.0,
+                            &mat_txt,
+                            rgba(246, 224, 148, 255),
+                            rgba(14, 18, 18, 210),
+                            view_l,
+                            view_t,
+                            zoom,
+                        );
+                    }
                     if floor_cell.progress > 0.02 {
                         let pct = (floor_cell.progress / 1.05).clamp(0.0, 1.0);
                         fill_world_rect(

@@ -303,6 +303,7 @@ pub fn export_world_map_png(world: &World) -> Vec<u8> {
                         rgba(24, 64, 76, 255)
                     }
                 }
+                TileKind::River => rgba(44, 148, 176, 255),
                 TileKind::Earth if c.variant == 4 => rgba(210, 186, 134, 255),
                 TileKind::Earth => match c.biome {
                     TileBiome::OakForest => rgba(88, 126, 58, 255),

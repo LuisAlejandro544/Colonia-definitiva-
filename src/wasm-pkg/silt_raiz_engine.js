@@ -159,6 +159,22 @@ export class ColonyEngine {
         return v1;
     }
     /**
+     * Exporta el estado completo del mundo y su script Lua activo para almacenamiento en OPFS.
+     * @returns {string}
+     */
+    export_save_data() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.colonyengine_export_save_data(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
      * Exporta la vista cenital del mapa actual en formato PNG válido desde Rust.
      * @returns {Uint8Array}
      */
@@ -167,6 +183,14 @@ export class ColonyEngine {
         var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         return v1;
+    }
+    /**
+     * Devuelve la orientación actual de previsualización (0..=3) para mesas nuevas.
+     * @returns {number}
+     */
+    get_bench_rotation_preview() {
+        const ret = wasm.colonyengine_get_bench_rotation_preview(this.__wbg_ptr);
+        return ret;
     }
     /**
      * Devuelve la instantánea JSON del estado actual para el HUD React.
@@ -237,6 +261,17 @@ export class ColonyEngine {
         return ret;
     }
     /**
+     * Restaura el mundo y su IA Lua desde datos previamente exportados para OPFS.
+     * @param {string} raw
+     * @returns {boolean}
+     */
+    import_save_data(raw) {
+        const ptr0 = passStringToWasm0(raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.colonyengine_import_save_data(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
+    }
+    /**
      * Inicializa un nuevo motor de colonia con semilla y resolución de framebuffer dadas.
      * @param {number} seed
      * @param {number} width
@@ -298,6 +333,15 @@ export class ColonyEngine {
         wasm.colonyengine_resize(this.__wbg_ptr, width, height);
     }
     /**
+     * Rota 90° en sentido horario una mesa artesanal (plano o construida) existente.
+     * @param {number} bench_id
+     * @returns {boolean}
+     */
+    rotate_bench(bench_id) {
+        const ret = wasm.colonyengine_rotate_bench(this.__wbg_ptr, bench_id);
+        return ret !== 0;
+    }
+    /**
      * Devuelve el índice de loseta X bajo las coordenadas de pantalla.
      * @param {number} sx
      * @param {number} sy
@@ -333,6 +377,13 @@ export class ColonyEngine {
     set_bench_recipe(bench_id, recipe_code) {
         const ret = wasm.colonyengine_set_bench_recipe(this.__wbg_ptr, bench_id, recipe_code);
         return ret !== 0;
+    }
+    /**
+     * Ajusta la orientación previa (0=Sur, 1=Este, 2=Norte, 3=Oeste) al emplazar mesas nuevas.
+     * @param {number} rot
+     */
+    set_bench_rotation_preview(rot) {
+        wasm.colonyengine_set_bench_rotation_preview(this.__wbg_ptr, rot);
     }
     /**
      * Centra la cámara en coordenadas absolutas del mundo.

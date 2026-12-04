@@ -59,6 +59,7 @@ pub(super) fn assign_biomes_and_variants(world: &mut World, ctx: &WorldGenContex
 
             let cell_biome = match cell.kind {
                 TileKind::Sea => TileBiome::DeepSea,
+                TileKind::River => TileBiome::FreshwaterRiver,
                 TileKind::Stone => TileBiome::RockyHighland,
                 TileKind::Earth => {
                     if near_sea || (cell.elevation < world.sea_level + 0.08 && temp_n > 0.38) {
@@ -82,6 +83,7 @@ pub(super) fn assign_biomes_and_variants(world: &mut World, ctx: &WorldGenContex
                         0
                     }
                 }
+                TileKind::River => (hash2d(gx as i32, gy as i32, seed + 53) % 4) as u8,
                 TileKind::Earth => match cell_biome {
                     TileBiome::PalmCoast => {
                         if near_sea || cell.elevation < world.sea_level + 0.075 {
@@ -165,11 +167,12 @@ pub(super) fn populate_world_props(
                 continue;
             }
             let cell = world.tiles[gy * gw + gx];
-            if cell.kind == TileKind::Sea {
+            if cell.kind.is_water() {
                 continue;
             }
 
             let near_sea = world.is_near_sea(gx, gy);
+            let near_water = world.is_near_water(gx, gy);
             let px = (gx as f32 + 0.18 + rng.next_f32() * 0.64) * TILE_SIZE as f32;
             let py = (gy as f32 + 0.24 + rng.next_f32() * 0.56) * TILE_SIZE as f32;
             let r = rng.next_f32();
@@ -243,7 +246,7 @@ pub(super) fn populate_world_props(
                 let biome_species = match cell.biome {
                     TileBiome::OakForest => 0,
                     TileBiome::PineTaiga | TileBiome::RockyHighland => 1,
-                    TileBiome::WillowSwamp => 2,
+                    TileBiome::WillowSwamp | TileBiome::FreshwaterRiver => 2,
                     TileBiome::PalmCoast | TileBiome::DeepSea => 3,
                 };
                 if r < tree_chance {
@@ -279,13 +282,14 @@ pub(super) fn populate_world_props(
                     });
                     next_prop_id += 1;
                 } else if r < tree_chance + ore_on_earth_chance + 0.14 {
-                    let shrub_species = if near_sea || cell.biome == TileBiome::PalmCoast {
-                        2
-                    } else if cell.biome == TileBiome::WillowSwamp || rng.next_f32() < 0.40 {
-                        1
-                    } else {
-                        0
-                    };
+                    let shrub_species =
+                        if near_sea || near_water || cell.biome == TileBiome::PalmCoast {
+                            2
+                        } else if cell.biome == TileBiome::WillowSwamp || rng.next_f32() < 0.40 {
+                            1
+                        } else {
+                            0
+                        };
                     world.props.push(WorldProp {
                         id: next_prop_id,
                         kind: PropKind::Shrub,
@@ -327,7 +331,7 @@ pub(super) fn populate_world_props(
             let dist = 185.0 + rng.next_f32() * 170.0;
             let ox = world.refuge_x + ang.cos() * dist;
             let oy = world.refuge_y + ang.sin() * dist;
-            if world.tile_at_world(ox, oy) != TileKind::Sea {
+            if world.tile_at_world(ox, oy).is_land() {
                 let subtype = if k % 2 == 0 { 0 } else { ((k / 2) % 2 + 1) as u8 };
                 world.props.push(WorldProp {
                     id: next_prop_id,

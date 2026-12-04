@@ -21,13 +21,14 @@
 │       ├── pixel_art/            # Generación procedural de sprites pixel art (64x64 y 48x48)
 │       │   ├── mod.rs            # Tipos base Rgba/Sprite, composición PixelAtlas, re-exportaciones y pruebas de dimensiones
 │       │   ├── colonist.rs        # Animaciones humanas (Sleep/Walk/Work/Carry/Swim), corona del Líder, Cincel y carga de ítems 0..=26 (48x48)
-│       │   ├── terrain.rs        # Tierra/arena/musgo suavizado/piedra/mar/lagos (64x64), árboles en 3 etapas, refugio y arbustos
+│       │   ├── terrain.rs        # Tierra/arena/musgo suavizado/piedra/mar/lagos/ríos (64x64), árboles en 3 etapas, refugio y arbustos
 │       │   ├── items.rs          # 6 herramientas (incluye Cincel), 4 maderas, palos, menas (piedra/carbón), cultivos, semillas, ladrillos y brotes (48x48)
-│       │   └── walls.rs          # Paredes 2.5D con zócalo/corona NESW, puertas, suelos, Mesa Carpintero, Mesa Cantero, Horno y Estatua (64x64)
+│       │   └── walls.rs          # Paredes 2.5D con zócalo/corona NESW, puertas, suelos, Mesas orientables (0..=3), Horno y Estatua (64x64)
 │       ├── world/                # Simulación del mundo modularizada por subcarpetas sin duplicación
-│       │   ├── mod.rs            # Struct World, constructor guiado, buffers scratch y enlace de submódulos
-│       │   ├── inventory.rs      # Recuento unificado de almacenes, zonas, planos, brotes y reservas
-│       │   ├── tests.rs          # 21 pruebas unitarias del núcleo del mundo (generación, cantería, arrastre, durabilidad)
+│       │   ├── mod.rs            # Struct World, constructor guiado, rotación previa, scratch buffers y enlace de submódulos
+│       │   ├── inventory.rs      # Recuento unificado de almacenes, zonas, planos, insumos entregados, brotes y reservas
+│       │   ├── save_load.rs      # Codificador/decodificador SILT_RAIZ_SAVE_V1 del estado completo del mundo y Lua para OPFS
+│       │   ├── tests.rs          # Pruebas unitarias del núcleo del mundo (generación, tala final, sed/ríos, rotación, logística y OPFS)
 │       │   ├── types/            # Tipos, constantes y catálogos del mundo modularizados
 │       │   │   ├── mod.rs        # Constantes globales, dimensiones de mapa, TileKind, TileBiome y re-exportaciones
 │       │   │   ├── structures.rs # Props, muros, puertas, suelos, hornos, estatuas, parcelas y partículas
@@ -50,14 +51,14 @@
 │       │   │   ├── mod.rs        # SimContext con préstamos disjuntos y orquestación step_simulation
 │       │   │   ├── environment.rs # Ciclo solar, flora, chispas, aura de moral, caché de rutas y eventos post-paso
 │       │   │   ├── colonist_lifecycle.rs # Sueño, espera del Líder, validación de objetivo y movimiento con deslizamiento
-│       │   │   ├── tasks_gather.rs # Equipamiento, recolección, corte de arbustos, agricultura y siembra de brotes
-│       │   │   └── tasks_build.rs # Construcción de muros/suelos/talleres/estructuras, fabricación y entrega del Líder
+│       │   │   ├── tasks_gather.rs # Equipamiento, hidratación en río, tala en golpe final, minería, arbustos, agricultura y brotes
+│       │   │   └── tasks_build.rs # Acarreo físico a obra/talleres (SupplyBuild/SupplyBench), construcción, fabricación y entrega del Líder
 │       │   ├── focus.rs          # Árbol de Enfoque (6 nodos), progresión automática/manual y elección del Líder por atributo
 │       │   └── render/           # Renderizador por software 2.5D en punto fijo 16.16
 │       │       ├── mod.rs        # Coordinador render_to_buffer y recorte de cámara RenderView
-│       │       ├── primitives.rs # Blit 16.16, rectángulos con alfa, bordes, anillos de selección y corona del Líder
-│       │       ├── terrain_pass.rs # Losetas, transiciones orgánicas, acantilados, suelos, almacenes y cultivos
-│       │       ├── entities_pass.rs # Ordenación por profundidad Y y dibujado de props, ítems, colonos y estructuras
+│       │       ├── primitives.rs # Blit 16.16, dígitos bitmap 3×5, rectángulos con alfa, anillos de selección y corona del Líder
+│       │       ├── terrain_pass.rs # Losetas, ríos/lagos, transiciones orgánicas, acantilados, suelos, almacenes y cultivos
+│       │       ├── entities_pass.rs # Ordenación por profundidad Y, ítems con cantidad, talleres rotados e insignias de entrega
 │       │       └── overlays.rs   # Previsualización viva de arrastre RimWorld, partículas y tinte día/atardecer
 │       ├── lua_vm/               # Máquina virtual Lua 5.5.1 embebida y puente de IA autónoma
 │       │   ├── mod.rs            # Ciclo de vida LuaVm (carga/eval/tick), Drop y pruebas unitarias Lua (incluye cantería y brotes)
@@ -81,33 +82,34 @@
 │   │   ├── colonyConstants.ts    # Tamaños, guías de bioma, costes, recetas (0..=7), pinceles, profesiones y liderazgo
 │   │   ├── hudTypes.ts           # Interfaces JSON del snapshot HUD (~6 Hz) y createInitialHudSnapshot
 │   │   ├── dragGeometry.ts       # Categorías de barra y geometría de arrastre táctico estilo RimWorld
-│   │   ├── colonyHelpers.ts      # Validadores de recetas/semillas/profesiones, generación de semillas y formateadores
+│   │   ├── colonyHelpers.ts      # Validadores de recetas/semillas/profesiones, rotación de mesas (0..3), semillas y formateadores
+│   │   ├── opfsStorage.ts        # Persistencia local en Origin Private File System (OPFS) con ranuras con metadatos
 │   │   ├── viewportUtils.ts      # Resolución pixel-art, coordenadas framebuffer, pinch-zoom y pantalla completa móvil
-│   │   ├── gameState.test.ts     # 17 pruebas unitarias Node (`node:test`) de la lógica modular y selectRendererKind
+│   │   ├── gameState.test.ts     # 19 pruebas unitarias Node (`node:test`) de la lógica modular, OPFS, rotación y selectRendererKind
 │   │   ├── luaPresets.ts         # Presets autónomos en Lua 5.5.1 (importa default_colony.lua sin duplicar)
 │   │   └── audio.ts              # Sintetizador WebAudio sutil (clics y colocación de zonas/órdenes)
 │   ├── hooks/
-│   │   ├── useColonyEngine.ts    # Arranque WASM, vista previa PNG, negociación WebGPU vs Canvas 2D, aviso móvil y HUD
-│   │   ├── useGameLoop.ts        # Bucle RAF a 60 FPS (WebGPU o Canvas 2D fallback), paneo WASD y atajos de teclado
+│   │   ├── useColonyEngine.ts    # Arranque WASM, vista previa PNG, serialización OPFS, WebGPU vs Canvas 2D y HUD
+│   │   ├── useGameLoop.ts        # Bucle RAF a 60 FPS (WebGPU o Canvas 2D fallback), paneo WASD y atajos (P, M, R)
 │   │   └── useCanvasControls.ts  # Manejadores de puntero, arrastre táctico RimWorld, pellizco multitáctil, rueda y selección
 │   └── components/
 │       ├── GameIcons.tsx         # Emblema SVG y glifos de recursos (`IconCoal`, `IconBricks`, `IconFurnace`, `IconStatue`, `IconSapling`, etc.)
 │       ├── LoadingScreen.tsx     # Pantalla de carga del binario WASM + barra de progreso
-│       ├── TitleScreen.tsx       # Menú principal sobre fondo panorámico vivo del motor
+│       ├── TitleScreen.tsx       # Menú principal con carga directa de partidas guardadas en OPFS
 │       ├── ColonySetupModal.tsx  # Modal inicial: nombre, tamaño, guía opcional de terreno y vista previa PNG en vivo
 │       ├── FocusTreeModal.tsx    # Modal de Árbol de Enfoque (6 nodos, auto/manual) y selector de criterio del Líder
 │       ├── GameHud.tsx           # Contenedor perimetral del HUD con insignia de arrastre vivo, inspectores y cruceta condicional
 │       ├── hud/                  # Subcomponentes modulares del HUD en partida
-│       │   ├── HudTopBar.tsx     # Barra clicable (Resumen de Recursos), bioma, líder, menú Más en móvil y controles
-│       │   ├── ColonistInspector.tsx # Inspector cerrable de colono (corona, 5 stats, carga y 8 profesiones con Masón)
-│       │   ├── CarpenterInspector.tsx # Inspector de taller (Carpintero/Cantero) con durabilidad, cola manual y Auto: No por defecto
+│       │   ├── HudTopBar.tsx     # Barra clicable (Resumen de Recursos con ríos/sed), bioma, líder, menú Más y alerta de sed
+│       │   ├── ColonistInspector.tsx # Inspector cerrable de colono (energía, hidratación, corona, 5 stats, carga y 8 profesiones)
+│       │   ├── CarpenterInspector.tsx # Inspector de taller (Carpintero/Cantero) con rotación 90°, insumos en obra/mesa y Auto: No
 │       │   ├── FarmInspector.tsx # Inspector cerrable de parcela agrícola mostrando semillas disponibles de Papa y Zanahoria
-│       │   ├── ObjectManualInspector.tsx # Manual cerrable de objetos/muros/puertas/suelos/estructuras con categoría, durabilidad, uso y receta
-│       │   ├── BrushToolbar.tsx  # Barra compacta de 1 fila con 3 pestañas (Construir, Zonas y Flora, Órdenes) + botón Inspeccionar
+│       │   ├── ObjectManualInspector.tsx # Manual cerrable de objetos/muros/puertas/suelos/estructuras con progreso de materiales en obra
+│       │   ├── BrushToolbar.tsx  # Barra compacta de 1 fila con 3 pestañas, orientación previa de mesas y botón Inspeccionar
 │       │   └── CameraDpad.tsx    # Cruceta direccional 3x3 (oculta por defecto en pantallas táctiles)
 │       ├── AtlasModal.tsx        # Visor y descargador .PNG generado en Rust WASM (`592×848`)
 │       ├── LuaEditorModal.tsx    # Editor en vivo de scripts Lua 5.5.1 con consola de salida
-│       └── PauseModal.tsx        # Menú de pausa con interruptor de cruceta táctil e inicio de nueva colonia aleatoria
+│       └── PauseModal.tsx        # Menú de pausa con guardado/carga/borrado OPFS, cruceta táctil e inicio de colonia
 ├── index.html                    # Metadatos HTML y fuentes (Bricolage Grotesque, Plus Jakarta Sans)
 ├── metadata.json                 # Metadatos del applet
 └── package.json                  # Scripts Vite, React 19, Tailwind CSS, TypeScript

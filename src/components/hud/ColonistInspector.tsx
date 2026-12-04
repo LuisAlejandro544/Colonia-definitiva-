@@ -51,7 +51,19 @@ export function ColonistInspector({
               <span className="text-[#91a192] font-normal">· {colonist.role}</span>
             </div>
             <div className="text-[11px] text-[#a8c28c] font-mono-num truncate">
-              {colonist.task} · {Math.round(colonist.energy * 100)}%
+              {colonist.task} · Energía {Math.round(colonist.energy * 100)}%
+              <span
+                data-testid="colonist-hydration"
+                className={`ml-1.5 ${
+                  colonist.hydration < 0.18
+                    ? 'text-[#ea7a72] font-semibold'
+                    : colonist.hydration < 0.36
+                      ? 'text-[#e5b869] font-semibold'
+                      : 'text-[#67c4d6]'
+                }`}
+              >
+                · Hidratación {Math.round((colonist.hydration ?? 1) * 100)}%
+              </span>
               {colonist.awaitingOrder && (
                 <span className="ml-1.5 text-[#f0c351]">· Esperando orden del líder</span>
               )}

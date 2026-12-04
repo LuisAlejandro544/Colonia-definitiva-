@@ -99,6 +99,56 @@ pub(super) fn execute_gather_resource(
             }
             _ => FloorItemKind::Berries,
         };
+
+        // En árboles maduros los hachazos intermedios solo desgastan durabilidad y sueltan virutas;
+        // toda la madera (5-6 troncos + 1 brote) cae únicamente al derribar el árbol.
+        if col.intent == ColonistIntent::GatherWood
+            && let Some(pid) = col.target_prop_id
+        {
+            let rem = ctx.prop_amount_of(pid);
+            ctx.events
+                .harvest_prop_ids
+                .push((pid, item_kind as u8, col.x, col.y, false));
+            if rem > 1 {
+                if col.add_profession_xp(ProfessionKind::Lumberjack, 8) {
+                    ctx.events.levelup_fx.push((col.x, col.y));
+                }
+                ctx.events.focus_xp_gain += 0.6;
+                return;
+            }
+            let total_yield = if col.equipped_tool == ToolKind::Axe { 6 } else { 5 };
+            let cap = col.stats.carry_capacity().max(1);
+            let carry = total_yield.min(cap);
+            let excess = total_yield - carry;
+            col.carrying_item = Some(item_kind);
+            col.carry_amount = carry;
+            col.rebuild_sprite_cache();
+            if excess > 0 {
+                ctx.events.drop_events.push((
+                    item_kind,
+                    col.x - 8.0,
+                    col.y + 6.0,
+                    excess,
+                    false,
+                ));
+            }
+            ctx.events.drop_events.push((
+                FloorItemKind::TreeSapling,
+                col.x + 10.0,
+                col.y + 4.0,
+                1,
+                false,
+            ));
+            let xp_gain = if tool_mult > 1.0 { base_xp + 12 } else { base_xp };
+            if col.add_profession_xp(ProfessionKind::Lumberjack, xp_gain) {
+                ctx.events.levelup_fx.push((col.x, col.y));
+            }
+            ctx.events.focus_xp_gain += 2.5;
+            col.target_prop_id = None;
+            col.intent = ColonistIntent::Idle;
+            return;
+        }
+
         col.carrying_item = Some(item_kind);
         col.carry_amount = col.stats.carry_capacity();
         col.rebuild_sprite_cache();
@@ -119,16 +169,6 @@ pub(super) fn execute_gather_resource(
         }
 
         if let Some(pid) = col.target_prop_id {
-            // Cada árbol derribado (último golpe) deja un brote de árbol replantable
-            if col.intent == ColonistIntent::GatherWood && ctx.prop_amount_of(pid) <= 1 {
-                ctx.events.drop_events.push((
-                    FloorItemKind::TreeSapling,
-                    col.x + 10.0,
-                    col.y + 4.0,
-                    1,
-                    false,
-                ));
-            }
             ctx.events
                 .harvest_prop_ids
                 .push((pid, item_kind as u8, col.x, col.y, false));
@@ -277,6 +317,37 @@ pub(super) fn execute_plant_tree(
                 }
             }
         }
+        col.intent = ColonistIntent::Idle;
+        col.anim = ColonistAnim::Idle;
+    }
+}
+
+/// Hidrata al colono en la orilla del río más cercano recuperando su sed al 100%.
+pub(super) fn execute_drink_water(
+    col: &mut Colonist,
+    dx_final: f32,
+    dy_final: f32,
+    ctx: &mut SimContext<'_>,
+    env: &SimStepEnv,
+    _mults: &ColonistTickMults,
+) {
+    let dt = env.dt;
+    col.vx = 0.0;
+    col.vy = 0.0;
+    col.facing = vector_to_facing(dx_final, dy_final);
+    col.anim = ColonistAnim::Work;
+    col.anim_time += dt * 5.0;
+    col.work_progress += dt;
+
+    if (env.tick_now + col.id as u64).is_multiple_of(8) {
+        ctx.events.river_drink_fx.push((col.x, col.y - 10.0));
+    }
+
+    if col.work_progress >= 0.95 {
+        col.work_progress = 0.0;
+        col.hydration = 1.0;
+        col.energy = (col.energy + 0.04).min(1.0);
+        ctx.events.river_drink_fx.push((col.x, col.y - 12.0));
         col.intent = ColonistIntent::Idle;
         col.anim = ColonistAnim::Idle;
     }

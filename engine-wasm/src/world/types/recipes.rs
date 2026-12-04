@@ -74,6 +74,26 @@ impl CraftRecipe {
         }
     }
 
+    /// Devuelve el ítem representativo requerido como materia prima para esta receta.
+    pub fn ingredient_kind(self) -> FloorItemKind {
+        match self {
+            CraftRecipe::Planks => FloorItemKind::Wood,
+            CraftRecipe::StoneBricks => FloorItemKind::Stone,
+            CraftRecipe::Furnace | CraftRecipe::Statue => FloorItemKind::StoneBrick,
+            _ => FloorItemKind::Plank,
+        }
+    }
+
+    /// Comprueba si un ítem físico del suelo sirve como ingrediente para esta receta.
+    pub fn matches_ingredient(self, kind: FloorItemKind) -> bool {
+        match self {
+            CraftRecipe::Planks => kind.is_wood(),
+            CraftRecipe::StoneBricks => kind == FloorItemKind::Stone,
+            CraftRecipe::Furnace | CraftRecipe::Statue => kind == FloorItemKind::StoneBrick,
+            _ => kind.is_plank(),
+        }
+    }
+
     pub fn coal_cost(self) -> i32 {
         0
     }
@@ -123,11 +143,12 @@ pub enum BenchState {
     Built = 1,
 }
 
-/// Mesa de trabajo colocable (Carpintero o Cantero) para fabricar bienes y estructuras.
+/// Mesa de trabajo colocable (Carpintero o Cantero) con orientación rotacional y acopio físico de insumos.
 #[derive(Clone, Debug)]
 pub struct CarpenterBench {
     pub id: u32,
     pub kind: BenchKind,
+    pub rotation: u8, // 0 = Sur (frente), 1 = Este, 2 = Norte, 3 = Oeste
     pub gx: usize,
     pub gy: usize,
     pub x: f32,
@@ -140,5 +161,28 @@ pub struct CarpenterBench {
     pub queued_orders: i32,
     pub durability: u16,
     pub max_durability: u16,
+    pub build_delivered: i32,
+    pub craft_input_stock: i32,
+    pub craft_input_kind: Option<FloorItemKind>,
     pub reserved_by: Option<u32>,
+}
+
+impl CarpenterBench {
+    /// Cantidad total de materiales necesarios para construir una mesa según su tipo.
+    pub fn build_required_for(kind: BenchKind) -> i32 {
+        match kind {
+            BenchKind::Carpenter => super::WOOD_BENCH_COST,
+            BenchKind::Mason => super::MASON_BENCH_STONE_COST,
+        }
+    }
+
+    /// Cantidad total de materiales necesarios para construir esta mesa.
+    pub fn build_required(&self) -> i32 {
+        Self::build_required_for(self.kind)
+    }
+
+    /// Indica si esta mesa en plano ya recibió todos los materiales requeridos en obra.
+    pub fn is_build_material_ready(&self) -> bool {
+        self.state == BenchState::Blueprint && self.build_delivered >= self.build_required()
+    }
 }

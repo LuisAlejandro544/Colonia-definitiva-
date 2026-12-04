@@ -1,14 +1,12 @@
 // CarpenterInspector.tsx — Inspector cerrable para Mesa del Carpintero (Tablones, Vasos, Cubos, Puertas, Barriles)
-// y Mesa de Cantero (Ladrillos de piedra, Hornos de piedra, Estatuas talladas).
+// y Mesa de Cantero (Ladrillos de piedra, Hornos de piedra, Estatuas talladas), con rotación e insumos físicos.
 
-import { Minus, Plus, Repeat, X } from 'lucide-react';
+import { Minus, Plus, Repeat, RotateCw, X } from 'lucide-react';
 import {
   CARPENTER_RECIPES,
   CraftRecipeCode,
-  MASON_BENCH_STONE_COST,
   MASON_RECIPES,
   SelectedBenchHud,
-  WOOD_BENCH_COST,
   canCraftRecipe,
 } from '../../engine/gameState';
 import { IconBench, IconMasonBench } from '../GameIcons';
@@ -23,6 +21,7 @@ interface CarpenterInspectorProps {
   onSetBenchRecipe: (benchId: number, recipeCode: CraftRecipeCode) => void;
   onQueueBenchOrder: (benchId: number, delta: number) => void;
   onToggleBenchAuto: (benchId: number) => void;
+  onRotateBench: (benchId: number) => void;
   onCloseInspector: () => void;
 }
 
@@ -37,6 +36,7 @@ export function CarpenterInspector({
   onSetBenchRecipe,
   onQueueBenchOrder,
   onToggleBenchAuto,
+  onRotateBench,
   onCloseInspector,
 }: CarpenterInspectorProps) {
   const isMason = bench.kind === 1;
@@ -50,6 +50,8 @@ export function CarpenterInspector({
     storedBricks,
     storedCoal
   );
+  const buildReady = bench.buildDelivered >= bench.buildRequired;
+  const craftReady = bench.craftInputStock >= bench.craftInputRequired;
 
   return (
     <div
@@ -62,25 +64,36 @@ export function CarpenterInspector({
           <div className="min-w-0">
             <div className="text-xs font-bold text-[#f0eadb] truncate">
               {isMason ? `Mesa de Cantero #${bench.id}` : `Mesa del Carpintero #${bench.id}`} ·{' '}
-              {bench.built ? activeMeta.label : 'Plano en obra'}
+              {bench.built ? activeMeta.label : 'Plano en obra'} · Orientación: {bench.rotationLabel}
             </div>
             <div className="text-[11px] text-[#d4be94] font-mono-num truncate">
               {bench.built
-                ? `Avance: ${bench.progressPct}% · Cola: ${bench.queuedOrders} · Durabilidad ${bench.durability}/${bench.maxDurability} · ${activeMeta.effectTip}`
-                : isMason
-                  ? `Requiere ${MASON_BENCH_STONE_COST} de piedra en almacén (${bench.progressPct}% montada · Máx. ${bench.maxDurability})`
-                  : `Requiere ${WOOD_BENCH_COST} de madera en almacén (${bench.progressPct}% montada · Máx. ${bench.maxDurability})`}
+                ? `Insumos en mesa: ${bench.craftInputStock}/${bench.craftInputRequired} (${bench.craftInputLabel}) · Avance: ${bench.progressPct}% · Cola: ${bench.queuedOrders} · Durabilidad ${bench.durability}/${bench.maxDurability}`
+                : `Materiales en obra: ${bench.buildDelivered}/${bench.buildRequired} (${isMason ? 'Piedra' : 'Madera'}) · ${bench.progressPct}% montada · Máx. ${bench.maxDurability}`}
             </div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onCloseInspector}
-          aria-label="Cerrar inspector de taller"
-          className="engine-btn rounded p-1.5 cursor-pointer min-h-[28px] min-w-[28px] flex items-center justify-center shrink-0"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            data-testid="btn-rotate-bench"
+            onClick={() => onRotateBench(bench.id)}
+            aria-label="Rotar mesa 90 grados"
+            title="Rotar mesa 90° (tecla R)"
+            className="engine-btn rounded px-2 py-1 cursor-pointer min-h-[28px] flex items-center gap-1 text-[11px] font-semibold"
+          >
+            <RotateCw className="w-3.5 h-3.5 text-[#e5b869]" />
+            <span className="hidden sm:inline">Rotar (R)</span>
+          </button>
+          <button
+            type="button"
+            onClick={onCloseInspector}
+            aria-label="Cerrar inspector de taller"
+            className="engine-btn rounded p-1.5 cursor-pointer min-h-[28px] min-w-[28px] flex items-center justify-center shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Selector de recetas del taller activo */}
@@ -158,10 +171,16 @@ export function CarpenterInspector({
           </button>
         </div>
 
-        <span className={hasStock ? 'text-[#8bc27a]' : 'text-[#e59246]'}>
-          {hasStock
-            ? `Produce ${activeMeta.outputLabel}`
-            : `Falta ${activeMeta.costLabel} en almacén`}
+        <span className={bench.built ? (craftReady || hasStock ? 'text-[#8bc27a]' : 'text-[#e59246]') : (buildReady ? 'text-[#8bc27a]' : 'text-[#e5b869]')}>
+          {!bench.built
+            ? buildReady
+              ? 'Materiales listos · Constructor montando'
+              : 'Transportistas llevan materiales a obra'
+            : craftReady
+              ? `Insumos en mesa · Produce ${activeMeta.outputLabel}`
+              : hasStock
+                ? `En almacén · Llevarán insumos a la mesa`
+                : `Falta ${activeMeta.costLabel} en almacén`}
         </span>
       </div>
     </div>

@@ -222,3 +222,108 @@ pub(super) fn draw_leader_crown(
     fill_world_rect(fb, fb_w, fb_h, cx + 2.5, cy - 5.5, 2.0, 3.0, gold_hi, view_l, view_t, zoom);
     fill_world_rect(fb, fb_w, fb_h, cx - 0.8, cy - 2.5, 1.6, 1.6, gem, view_l, view_t, zoom);
 }
+
+/// Mapa de bits 3x5 (5 filas de 3 bits) para dígitos `0..=9` y separador `/`.
+#[inline]
+fn glyph_3x5(ch: char) -> [u8; 5] {
+    match ch {
+        '0' => [0b111, 0b101, 0b101, 0b101, 0b111],
+        '1' => [0b010, 0b110, 0b010, 0b010, 0b111],
+        '2' => [0b111, 0b001, 0b111, 0b100, 0b111],
+        '3' => [0b111, 0b001, 0b111, 0b001, 0b111],
+        '4' => [0b101, 0b101, 0b111, 0b001, 0b001],
+        '5' => [0b111, 0b100, 0b111, 0b001, 0b111],
+        '6' => [0b111, 0b100, 0b111, 0b101, 0b111],
+        '7' => [0b111, 0b001, 0b001, 0b010, 0b010],
+        '8' => [0b111, 0b101, 0b111, 0b101, 0b111],
+        '9' => [0b111, 0b101, 0b111, 0b001, 0b111],
+        '/' => [0b001, 0b001, 0b010, 0b100, 0b100],
+        _ => [0b000, 0b000, 0b000, 0b000, 0b000],
+    }
+}
+
+/// Dibuja una insignia pixel art compacta con texto numérico (ej. `4` o `2/6`) en coordenadas de mundo.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_pixel_text_badge(
+    fb: &mut [u8],
+    fb_w: usize,
+    fb_h: usize,
+    wx: f32,
+    wy: f32,
+    text: &str,
+    fg: [u8; 4],
+    bg: [u8; 4],
+    view_l: f32,
+    view_t: f32,
+    zoom: f32,
+) {
+    let char_count = text.chars().count();
+    if char_count == 0 {
+        return;
+    }
+    let scale = 1.45_f32;
+    let cw = 3.0 * scale;
+    let gap = 1.15 * scale;
+    let total_w = (char_count as f32) * cw + ((char_count.saturating_sub(1)) as f32) * gap;
+    let total_h = 5.0 * scale;
+    let pad_x = 2.0;
+    let pad_y = 1.4;
+
+    fill_world_rect(
+        fb,
+        fb_w,
+        fb_h,
+        wx - pad_x,
+        wy - pad_y,
+        total_w + pad_x * 2.0,
+        total_h + pad_y * 2.0,
+        bg,
+        view_l,
+        view_t,
+        zoom,
+    );
+
+    let mut cur_x = wx;
+    for ch in text.chars() {
+        let rows = glyph_3x5(ch);
+        for (ry, bits) in rows.iter().enumerate() {
+            for rx in 0..3 {
+                if (bits & (1 << (2 - rx))) != 0 {
+                    fill_world_rect(
+                        fb,
+                        fb_w,
+                        fb_h,
+                        cur_x + rx as f32 * scale,
+                        wy + ry as f32 * scale,
+                        scale + 0.15,
+                        scale + 0.15,
+                        fg,
+                        view_l,
+                        view_t,
+                        zoom,
+                    );
+                }
+            }
+        }
+        cur_x += cw + gap;
+    }
+}
+
+/// Dibuja una insignia numérica entera sobre objetos del suelo.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_pixel_number_badge(
+    fb: &mut [u8],
+    fb_w: usize,
+    fb_h: usize,
+    wx: f32,
+    wy: f32,
+    amount: i32,
+    fg: [u8; 4],
+    bg: [u8; 4],
+    view_l: f32,
+    view_t: f32,
+    zoom: f32,
+) {
+    let text = amount.max(0).to_string();
+    draw_pixel_text_badge(fb, fb_w, fb_h, wx, wy, &text, fg, bg, view_l, view_t, zoom);
+}

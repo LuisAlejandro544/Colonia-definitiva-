@@ -2,8 +2,8 @@
 // liberación unificada de reservas activas de cada colono.
 
 use super::types::{
-    BenchKind, BenchState, CraftRecipe, CropStage, FloorItemKind, FloorState, PropKind,
-    StructureState, WallState, TILE_SIZE,
+    BenchKind, BenchState, CropStage, FloorItemKind, FloorState, PropKind, StructureState,
+    WallState, TILE_SIZE,
 };
 use super::World;
 
@@ -235,13 +235,10 @@ impl World {
             .iter()
             .filter(|b| {
                 let need = b.active_recipe.ingredient_cost();
-                let has_ing = match b.active_recipe {
-                    CraftRecipe::Planks => self.wood >= need,
-                    CraftRecipe::StoneBricks => self.stone >= need,
-                    CraftRecipe::Furnace | CraftRecipe::Statue => self.stone_bricks >= need,
-                    _ => self.planks >= need,
-                };
-                b.state == BenchState::Built && (b.auto_craft || b.queued_orders > 0) && has_ing
+                let has_delivered = b.craft_input_stock >= need
+                    && b.craft_input_kind
+                        .is_none_or(|k| b.active_recipe.matches_ingredient(k));
+                b.state == BenchState::Built && (b.auto_craft || b.queued_orders > 0) && has_delivered
             })
             .count() as i32;
         self.farm_cells_count = self.farm_plots.iter().filter(|f| f.active).count() as i32;

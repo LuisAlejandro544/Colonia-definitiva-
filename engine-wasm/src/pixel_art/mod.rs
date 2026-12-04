@@ -16,14 +16,14 @@ pub use items::{
     generate_wooden_bucket_48, generate_wooden_cup_48, generate_wooden_door_item_48, ToolKind,
 };
 pub use terrain::{
-    generate_earth_tile_64, generate_refuge_64, generate_sea_tile_64, generate_shrub_48,
-    generate_stone_tile_64, generate_tree_64, generate_tree_stage_64,
+    generate_earth_tile_64, generate_refuge_64, generate_river_tile_64, generate_sea_tile_64,
+    generate_shrub_48, generate_stone_tile_64, generate_tree_64, generate_tree_stage_64,
 };
 pub use walls::{
-    generate_carpenter_bench_64, generate_door_blueprint_64, generate_furnace_64,
-    generate_mason_bench_64, generate_statue_64, generate_wall_blueprint_64,
-    generate_wood_door_64, generate_wood_floor_64, generate_wood_floor_blueprint_64,
-    generate_wood_wall_64,
+    generate_carpenter_bench_64, generate_carpenter_bench_rot_64, generate_door_blueprint_64,
+    generate_furnace_64, generate_mason_bench_64, generate_mason_bench_rot_64, generate_statue_64,
+    generate_wall_blueprint_64, generate_wood_door_64, generate_wood_floor_64,
+    generate_wood_floor_blueprint_64, generate_wood_wall_64,
 };
 
 pub type Rgba = [u8; 4];
@@ -157,6 +157,7 @@ pub struct PixelAtlas {
     pub earth: Vec<Sprite>,           // 5 x 64x64 (incluye arena costera)
     pub stone: Vec<Sprite>,           // 4 x 64x64
     pub sea: Vec<Sprite>,             // 4 x 64x64
+    pub river: Vec<Sprite>,           // 4 x 64x64 (río de agua dulce)
     pub trees: Vec<Sprite>,           // 4 x 64x64 (Roble, Pino, Sauce, Palma — Grande)
     pub trees_small: Vec<Sprite>,     // 4 x 64x64 (Etapa Pequeño por especie)
     pub trees_medium: Vec<Sprite>,    // 4 x 64x64 (Etapa Mediano por especie)
@@ -185,6 +186,8 @@ pub struct PixelAtlas {
     pub door_blueprint: Sprite,           // 64x64 plano de puerta
     pub carpenter_bench: Vec<Sprite>,     // 2 x 64x64 [plano, construida]
     pub mason_bench: Vec<Sprite>,         // 2 x 64x64 [plano, construida]
+    pub carpenter_bench_rot: Vec<Sprite>, // 8 x 64x64 ([0..4] planos S/E/N/O, [4..8] construidas S/E/N/O)
+    pub mason_bench_rot: Vec<Sprite>,     // 8 x 64x64 ([0..4] planos S/E/N/O, [4..8] construidas S/E/N/O)
     pub furnace: Vec<Sprite>,             // 3 x 64x64 [plano, construido f0, construido f1]
     pub statue: Vec<Sprite>,              // 2 x 64x64 [plano, construida]
     pub plank_item: Sprite,               // 48x48 tablones de madera
@@ -204,6 +207,7 @@ impl PixelAtlas {
             earth: (0..5).map(|v| generate_earth_tile_64(seed, v)).collect(),
             stone: (0..4).map(|v| generate_stone_tile_64(seed, v)).collect(),
             sea: (0..4).map(|f| generate_sea_tile_64(seed, f)).collect(),
+            river: (0..4).map(|f| generate_river_tile_64(seed, f)).collect(),
             trees: (0..4).map(|s| generate_tree_64(seed, s)).collect(),
             trees_small: (0..4).map(|s| generate_tree_stage_64(seed, s, 0)).collect(),
             trees_medium: (0..4).map(|s| generate_tree_stage_64(seed, s, 1)).collect(),
@@ -245,6 +249,12 @@ impl PixelAtlas {
                 generate_mason_bench_64(false),
                 generate_mason_bench_64(true),
             ],
+            carpenter_bench_rot: (0..8)
+                .map(|i| generate_carpenter_bench_rot_64(i >= 4, (i % 4) as u8))
+                .collect(),
+            mason_bench_rot: (0..8)
+                .map(|i| generate_mason_bench_rot_64(i >= 4, (i % 4) as u8))
+                .collect(),
             furnace: vec![
                 generate_furnace_64(false, 0),
                 generate_furnace_64(true, 0),
@@ -275,6 +285,8 @@ mod tests {
         assert_eq!(atlas.earth[4].h, 64);
         assert_eq!(atlas.stone[0].w, 64);
         assert_eq!(atlas.sea[0].w, 64);
+        assert_eq!(atlas.river.len(), 4);
+        assert_eq!(atlas.river[0].w, 64);
         assert_eq!(atlas.trees[0].w, 64);
         assert_eq!(atlas.trees_small.len(), 4);
         assert_eq!(atlas.trees_medium.len(), 4);
@@ -292,6 +304,10 @@ mod tests {
         assert_eq!(atlas.carpenter_bench[1].w, 64);
         assert_eq!(atlas.mason_bench.len(), 2);
         assert_eq!(atlas.mason_bench[1].w, 64);
+        assert_eq!(atlas.carpenter_bench_rot.len(), 8);
+        assert_eq!(atlas.carpenter_bench_rot[5].w, 64);
+        assert_eq!(atlas.mason_bench_rot.len(), 8);
+        assert_eq!(atlas.mason_bench_rot[7].h, 64);
         assert_eq!(atlas.furnace.len(), 3);
         assert_eq!(atlas.furnace[1].h, 64);
         assert_eq!(atlas.statue.len(), 2);

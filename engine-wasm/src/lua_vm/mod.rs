@@ -256,11 +256,17 @@ end
         assert!(world.set_wall_blueprint_tile(rx + 2, ry));
 
         vm.call_tick(&mut world, 0.25, 1);
-        assert!(world.colonists.iter().any(|c| c.intent == ColonistIntent::BuildWall));
+        assert!(world
+            .colonists
+            .iter()
+            .any(|c| matches!(c.intent, ColonistIntent::SupplyBuild | ColonistIntent::BuildWall)));
         assert!(world.colonists.iter().any(|c| {
             matches!(
                 c.intent,
-                ColonistIntent::Wander | ColonistIntent::PickupItem | ColonistIntent::HaulToStorage
+                ColonistIntent::Wander
+                    | ColonistIntent::PickupItem
+                    | ColonistIntent::HaulToStorage
+                    | ColonistIntent::SupplyBuild
             )
         }));
 
@@ -409,10 +415,23 @@ end
         assert!(world
             .colonists
             .iter()
-            .any(|c| c.intent == ColonistIntent::BuildStructure));
+            .any(|c| matches!(c.intent, ColonistIntent::SupplyBuild | ColonistIntent::BuildStructure)));
         assert!(world
             .colonists
             .iter()
             .any(|c| c.intent == ColonistIntent::PlantTree || c.intent == ColonistIntent::EquipTool));
+    }
+
+    #[test]
+    fn lua_sends_thirsty_colonists_to_drink_from_nearest_river() {
+        let mut world = World::new(4242, 320, 180);
+        let mut vm = LuaVm::new();
+        vm.load_script(&mut world, DEFAULT_COLONY_LUA).unwrap();
+
+        world.colonists[0].hydration = 0.12;
+        world.colonists[0].intent = ColonistIntent::Idle;
+        vm.call_tick(&mut world, 0.25, 1);
+        assert_eq!(world.colonists[0].intent, ColonistIntent::DrinkWater);
+        assert!(world.colonists[0].order_confirmed);
     }
 }

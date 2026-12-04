@@ -39,6 +39,7 @@ export interface SelectedColonistHud {
   anim: string;
   tool: string;
   energy: number;
+  hydration: number;
   carrying: number;
   carryingLabel: string | null;
   isLeader: boolean;
@@ -92,6 +93,13 @@ export interface SelectedBenchHud {
   id: number;
   kind: BenchKindCode;
   built: boolean;
+  rotation: number;
+  rotationLabel: string;
+  buildDelivered: number;
+  buildRequired: number;
+  craftInputStock: number;
+  craftInputRequired: number;
+  craftInputLabel: string;
   recipeCode: CraftRecipeCode;
   recipeName: string;
   autoCraft: boolean;
@@ -110,6 +118,7 @@ export interface SelectedObjectManualHud {
   recipeHint: string;
   amount: number;
   inStorage: boolean;
+  materialStatus: string | null;
 }
 
 export interface ColonyHudSnapshot {
@@ -123,6 +132,9 @@ export interface ColonyHudSnapshot {
   gridW: number;
   gridH: number;
   waterTiles: number;
+  riverTiles: number;
+  benchPlacementRotation: number;
+  thirstyColonists: number;
   wood: number;
   woodOak: number;
   woodPine: number;
@@ -200,6 +212,9 @@ export function createInitialHudSnapshot(): ColonyHudSnapshot {
     gridW: 44,
     gridH: 44,
     waterTiles: 0,
+    riverTiles: 0,
+    benchPlacementRotation: 0,
+    thirstyColonists: 0,
     wood: 0,
     woodOak: 0,
     woodPine: 0,

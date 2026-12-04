@@ -180,7 +180,7 @@ pub(super) fn generate_elevation_and_lakes(
                     ((dx as f32 / rx_rad).powi(2) + (dy as f32 / ry_rad).powi(2)).sqrt() + warp;
                 let idx = ty as usize * gw + tx as usize;
                 if norm_d < 1.15 {
-                    world.tiles[idx].kind = TileKind::Sea;
+                    world.tiles[idx].kind = TileKind::River;
                     world.tiles[idx].elevation = (world.sea_level - 0.08).max(0.05);
                     world.tiles[idx].moisture = 1.0;
                 } else if norm_d < 1.55 {
@@ -241,6 +241,73 @@ pub(super) fn generate_elevation_and_lakes(
             }
         }
     }
+
+    // Tallar 1-2 ríos sinuosos de agua dulce que atraviesen el continente sin tocar el refugio 3x3
+    let river_branches = if ctx.map_size_code >= 2 { 2 } else { 1 };
+    for rb in 0..river_branches {
+        let horizontal = (seed.wrapping_add(rb as u64) % 2) == 0;
+        let offset_base = if rb == 0 {
+            rng.range_i32(4, 9) * if rng.next_f32() < 0.5 { -1 } else { 1 }
+        } else {
+            rng.range_i32(7, 13) * if rng.next_f32() < 0.5 { -1 } else { 1 }
+        };
+        let phase = rng.next_f32() * std::f32::consts::TAU;
+        let steps = if horizontal { gw } else { gh };
+        for s in 2..(steps.saturating_sub(2)) {
+            let t = s as f32;
+            let meander = (t * 0.24 + phase).sin() * 2.6 + (t * 0.09 + phase * 1.7).cos() * 1.8;
+            let (cx_r, cy_r) = if horizontal {
+                (
+                    s as i32,
+                    (ry_tile as i32 + offset_base + meander.round() as i32)
+                        .clamp(2, gh as i32 - 3),
+                )
+            } else {
+                (
+                    (rx_tile as i32 + offset_base + meander.round() as i32)
+                        .clamp(2, gw as i32 - 3),
+                    s as i32,
+                )
+            };
+            let width = if ((s + rb * 3) % 5) == 0 { 1i32 } else { 0i32 };
+            for dy in 0..=width {
+                for dx in 0..=(if horizontal { 0 } else { width }) {
+                    let tx = (cx_r + dx).clamp(1, gw as i32 - 2) as usize;
+                    let ty = (cy_r + dy).clamp(1, gh as i32 - 2) as usize;
+                    let d_ref_x = tx.abs_diff(rx_tile);
+                    let d_ref_y = ty.abs_diff(ry_tile);
+                    if d_ref_x <= 2 && d_ref_y <= 2 {
+                        continue;
+                    }
+                    let idx = ty * gw + tx;
+                    if world.tiles[idx].kind != TileKind::Sea {
+                        world.tiles[idx].kind = TileKind::River;
+                        world.tiles[idx].moisture = 1.0;
+                    }
+                }
+            }
+        }
+    }
+
+    // Garantizar al menos un cauce dulce cercano si la geografía tuvo demasiada agua marina
+    let river_count = world
+        .tiles
+        .iter()
+        .filter(|t| t.kind == TileKind::River)
+        .count();
+    if river_count < 6 {
+        let sx = (rx_tile + 4).min(gw.saturating_sub(3));
+        for dy in -3i32..=3 {
+            let ty = (ry_tile as i32 + dy).clamp(2, gh as i32 - 3) as usize;
+            if sx.abs_diff(rx_tile) <= 2 && ty.abs_diff(ry_tile) <= 2 {
+                continue;
+            }
+            let idx = ty * gw + sx;
+            world.tiles[idx].kind = TileKind::River;
+            world.tiles[idx].moisture = 1.0;
+        }
+    }
+
     world.refuge_x = (rx_tile as f32 + 0.5) * TILE_SIZE as f32;
     world.refuge_y = (ry_tile as f32 + 0.5) * TILE_SIZE as f32;
 

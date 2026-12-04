@@ -4,7 +4,7 @@
 use crate::noise::Rng;
 
 use super::super::types::{
-    CropKind, FloorItem, FloorItemKind, PropKind, TileKind, WallState, TILE_SIZE,
+    CropKind, FloorItem, FloorItemKind, PropKind, WallState, TILE_SIZE,
 };
 use super::super::World;
 
@@ -42,7 +42,7 @@ impl World {
         }
         let idx = gy * self.grid_w + gx;
         if active
-            && (self.tiles[idx].kind == TileKind::Sea
+            && (self.tiles[idx].kind.is_water()
                 || self.walls[idx].state != WallState::None
                 || self.farm_plots[idx].active
                 || self.has_blocking_structure_or_sapling(idx)
@@ -200,7 +200,7 @@ impl World {
                     let gx = (cx + dx) as usize;
                     let gy = (cy + dy) as usize;
                     let idx = gy * self.grid_w + gx;
-                    if self.tiles[idx].kind == TileKind::Sea
+                    if self.tiles[idx].kind.is_water()
                         || self.walls[idx].state != WallState::None
                         || self.farm_plots[idx].active
                         || self.benches.iter().any(|b| b.gx == gx && b.gy == gy)

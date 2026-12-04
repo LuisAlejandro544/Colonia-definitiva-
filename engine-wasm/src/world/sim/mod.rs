@@ -21,11 +21,11 @@ use environment::{
 };
 use tasks_build::{
     execute_build_bench, execute_build_floor, execute_build_structure, execute_build_wall,
-    execute_craft_bench, execute_relay_order,
+    execute_craft_bench, execute_relay_order, execute_supply_bench, execute_supply_build,
 };
 use tasks_gather::{
-    execute_cut_shrub, execute_equip_tool, execute_gather_resource, execute_pickup_item,
-    execute_plant_tree, execute_tend_farm,
+    execute_cut_shrub, execute_drink_water, execute_equip_tool, execute_gather_resource,
+    execute_pickup_item, execute_plant_tree, execute_tend_farm,
 };
 
 /// Convierte un vector de desplazamiento `(vx, vy)` en dirección cardinal sprite (`0=S, 1=E, 2=N, 3=O`).
@@ -94,10 +94,12 @@ pub(super) struct SimStockCounters {
 pub(super) struct SimEventQueue {
     pub drop_events: Vec<(FloorItemKind, f32, f32, i32, bool)>,
     pub remove_item_ids: Vec<u32>,
+    pub reduce_item_amounts: Vec<(u32, i32)>,
     pub release_item_ids: Vec<u32>,
     pub harvest_prop_ids: Vec<(u32, u8, f32, f32, bool)>,
     pub levelup_fx: Vec<(f32, f32)>,
     pub sleep_zzz_fx: Vec<(f32, f32)>,
+    pub river_drink_fx: Vec<(f32, f32)>,
     pub build_fx: Vec<(f32, f32)>,
     pub craft_fx: Vec<(f32, f32)>,
     pub relay_fx: Vec<(f32, f32)>,
@@ -276,10 +278,12 @@ impl World {
                 events: SimEventQueue {
                     drop_events: Vec::new(),
                     remove_item_ids: Vec::new(),
+                    reduce_item_amounts: Vec::new(),
                     release_item_ids: Vec::new(),
                     harvest_prop_ids: Vec::new(),
                     levelup_fx: Vec::new(),
                     sleep_zzz_fx: Vec::new(),
+                    river_drink_fx: Vec::new(),
                     build_fx: Vec::new(),
                     craft_fx: Vec::new(),
                     relay_fx: Vec::new(),
@@ -343,6 +347,15 @@ impl World {
                     }
                     super::types::ColonistIntent::RelayOrder => {
                         execute_relay_order(col, dx_final, dy_final, &mut ctx);
+                    }
+                    super::types::ColonistIntent::DrinkWater => {
+                        execute_drink_water(col, dx_final, dy_final, &mut ctx, &env, &mults);
+                    }
+                    super::types::ColonistIntent::SupplyBuild => {
+                        execute_supply_build(col, dx_final, dy_final, &mut ctx, &env, &mults);
+                    }
+                    super::types::ColonistIntent::SupplyBench => {
+                        execute_supply_bench(col, dx_final, dy_final, &mut ctx, &env, &mults);
                     }
                     _ => {
                         col.vx = 0.0;

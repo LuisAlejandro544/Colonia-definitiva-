@@ -29,7 +29,14 @@
   - La zona pintada con **`Plantar`** permanece guardada de forma **persistente** incluso después de que el brote madure a árbol adulto, replantándose automáticamente tras talar la loseta.
 - **Zoom por Pellizco Táctil en Móvil, Árbol de Enfoque, Líder y Lua 5.5.1**:
   - Pellizco multitáctil fluido en `<canvas touch-none>`, **Árbol de Enfoque (`FocusTreeModal.tsx`)**, **Líder** electo con entrega personal (`RelayOrder`) e IA autónoma multi-tarea en **Lua 5.5.1** (`default_colony.lua`).
-  - Motor `world/` en 8 submódulos y Atlas `.PNG` (`592×848`). Binario release actual: **`894,515` bytes (`874 KiB`, `308,030` bytes con gzip)**.
+  - Motor `world/` modularizado y Atlas `.PNG` (`592×848`).
+- **Tala Realista, Ríos Dulces, Sed, Rotación, Cantidades, Logística Física y OPFS**:
+  - **Tala realista**: los árboles (`PropKind::Tree`) solo entregan su madera (`5`, `6` con Hacha) y `1` brote (`TreeSapling`) al derribarse por completo en el golpe final; las vetas de piedra y carbón conservan extracción progresiva por golpe.
+  - **Ríos de agua dulce e hidratación**: cauces `TileKind::River` navegables en orilla y barra de `hydration` en cada colono; al sentir sed (`< 36%`) buscan autónomamente el río más cercano (`DrinkWater`).
+  - **Mesas rotables en 4 orientaciones (`Sur`, `Este`, `Norte`, `Oeste`)**: tanto la **Mesa del Carpintero** como la **Mesa de Cantero** se rotan antes de colocarse (`BrushToolbar` / `R`) o después (`CarpenterInspector` / `R`).
+  - **Números en ítems y avance en obra**: glifos bitmap `3×5` directamente sobre objetos del suelo mostrando su cantidad y contadores visuales de materiales entregados.
+  - **Acarreo físico obligatorio para obra y talleres**: los transportistas (`SupplyBuild` / `SupplyBench`) llevan físicamente madera, tablones, piedra, ladrillos o estructuras portátiles al pie de obra y los insumos a cada taller; cancelar o cambiar receta devuelve al suelo lo entregado.
+  - **Guardado local OPFS**: exportación e importación de partidas completas (`SILT_RAIZ_SAVE_V1`) mediante Origin Private File System en `PauseModal.tsx` y `TitleScreen.tsx`.
 
 ## ¿Son necesarios los archivos `.h` de Lua?
 
@@ -62,10 +69,10 @@ npm run dev
 ## Comandos de pruebas y compilación
 
 ```bash
-# 32 tests unitarios en Rust (ruido, lagos/mares, guía, carbón, cantería, brotes persistentes, arrastre RimWorld, durabilidad, PNG y Lua)
+# 38 tests unitarios en Rust (ruido, lagos/ríos, guía, tala realista, sed, rotación, logística física, OPFS y Lua)
 . "$HOME/.cargo/env" && cargo test --manifest-path engine-wasm/Cargo.toml
 
-# 17 tests unitarios de lógica TypeScript (WebGPU fallback, categorías, arrastre RimWorld, cantería sin carbón, pellizco táctil)
+# 19 tests unitarios de lógica TypeScript (WebGPU fallback, arrastre RimWorld, rotación 4 direcciones, OPFS y pellizco táctil)
 npx --yes tsx --test src/engine/gameState.test.ts
 
 # Verificación de tipos y build de producción
@@ -75,7 +82,7 @@ npm run build
 
 ## Controles
 
-- **PC**: Arrastrar con ratón en **Inspeccionar** (o clic derecho / Shift+arrastre) y `WASD` / Flechas para mover cámara · Rueda para zoom · Clic en colono, taller, cultivo o cualquier objeto/muro/suelo para abrir su **Manual** o inspector (`X` o clic fuera para cerrar) · Clic en la barra superior de recursos para abrir el **Resumen de Recursos** · Pestañas `Construir` / `Zonas y Flora` / `Órdenes` con arrastre en línea o rectángulo estilo RimWorld · `P` / `Esc` para pausa · `M` para silenciar audio.
+- **PC**: Arrastrar con ratón en **Inspeccionar** (o clic derecho / Shift+arrastre) y `WASD` / Flechas para mover cámara · `R` para rotar mesas antes o después de emplazar · Rueda para zoom · Clic en colono, taller, cultivo o cualquier objeto/muro/suelo para abrir su **Manual** o inspector (`X` o clic fuera para cerrar) · Clic en la barra superior de recursos para abrir el **Resumen de Recursos** · Pestañas `Construir` / `Zonas y Flora` / `Órdenes` con arrastre en línea o rectángulo estilo RimWorld · `P` / `Esc` para pausa y guardado OPFS · `M` para silenciar audio.
 - **Móvil (horizontal)**: Pellizco con **dos dedos** sobre el mapa para acercar o alejar el zoom · Arrastrar con un dedo en **Inspeccionar** para mover cámara · Arrastrar con una herramienta activa para trazar líneas o recuadros · Menú **`Más`** en la esquina superior derecha para Zoom, Atlas y Lua; interruptor de cruceta opcional dentro de **Pausa**.
 
 ## Licencia

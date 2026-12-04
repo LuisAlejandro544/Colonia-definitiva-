@@ -6,7 +6,7 @@ use crate::pixel_art::{ColonistAnim, ColonistAppearance, ToolKind};
 
 use super::super::types::{
     Colonist, ColonistIntent, ColonistStats, FloorItemKind, ProfessionEntry, ProfessionKind,
-    TileKind, MAX_COLONIST_PROFESSIONS, TILE_SIZE,
+    MAX_COLONIST_PROFESSIONS, TILE_SIZE,
 };
 use super::super::World;
 
@@ -59,7 +59,7 @@ pub(super) fn spawn_starter_items(
         }
         let gx = (rx_tile as i32 + dx).clamp(2, gw as i32 - 3) as usize;
         let gy = (ry_tile as i32 + dy).clamp(2, gh as i32 - 3) as usize;
-        if world.tiles[gy * gw + gx].kind != TileKind::Sea {
+        if world.tiles[gy * gw + gx].kind.is_land() {
             let tk = tool_pool[(rng.next_u64() as usize) % tool_pool.len()];
             let px = (gx as f32 + 0.5) * TILE_SIZE as f32;
             let py = (gy as f32 + 0.5) * TILE_SIZE as f32;
@@ -239,6 +239,7 @@ pub(super) fn spawn_initial_colonists(
             carrying_item: None,
             carry_amount: 0,
             energy: 1.0,
+            hydration: 1.0,
             frames: vec![None; 96],
         };
         world.colonists.push(col);

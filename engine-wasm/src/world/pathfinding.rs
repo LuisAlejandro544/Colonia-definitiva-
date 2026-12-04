@@ -55,7 +55,7 @@ pub fn eject_point_outside_walls(
             let d_score = (cx - px).hypot(cy - py) + 0.12 * (cx - hx).hypot(cy - hy);
             let gx = (cx / TILE_SIZE as f32).floor() as usize;
             let gy = (cy / TILE_SIZE as f32).floor() as usize;
-            let is_land = tiles[gy * gw + gx].kind != TileKind::Sea;
+            let is_land = tiles[gy * gw + gx].kind.is_land();
             if is_land {
                 if best_land.is_none_or(|b| d_score < b.0) {
                     best_land = Some((d_score, cx, cy));
@@ -144,10 +144,10 @@ impl World {
         self.walls[gy as usize * self.grid_w + gx as usize].state == WallState::WoodWall
     }
 
-    /// Bloquea mar y muros sólidos (`WoodWall`), permitiendo cruzar por `WoodDoor`.
+    /// Bloquea agua (mar y ríos) y muros sólidos (`WoodWall`), permitiendo cruzar por `WoodDoor`.
     pub fn is_tile_blocked(&self, gx: usize, gy: usize) -> bool {
         let idx = gy * self.grid_w + gx;
-        self.tiles[idx].kind == TileKind::Sea || self.walls[idx].state == WallState::WoodWall
+        self.tiles[idx].kind.is_water() || self.walls[idx].state == WallState::WoodWall
     }
 
     /// Ajusta cualquier coordenada a la loseta de tierra firme más cercana sin muros sólidos.
@@ -305,4 +305,70 @@ impl World {
         let wy = ((step / gw) as f32 + 0.5) * TILE_SIZE as f32;
         (wx, wy)
     }
+
+    /// Devuelve la orilla transitable más cercana a un río de agua dulce para hidratación autónoma.
+    pub fn find_nearest_river_drink_spot(&self, wx: f32, wy: f32) -> Option<(u32, f32, f32)> {
+        find_nearest_river_drink_spot_slice(
+            wx,
+            wy,
+            self.grid_w,
+            self.grid_h,
+            &self.tiles,
+            &self.walls,
+        )
+    }
+}
+
+/// Busca sobre rebanadas de terreno y muros la loseta transitable más cercana junto a un río (o agua).
+pub fn find_nearest_river_drink_spot_slice(
+    wx: f32,
+    wy: f32,
+    gw: usize,
+    gh: usize,
+    tiles: &[TileCell],
+    walls: &[WallCell],
+) -> Option<(u32, f32, f32)> {
+    let mut best_river: Option<(f32, u32, f32, f32)> = None;
+    let mut best_any_water: Option<(f32, u32, f32, f32)> = None;
+
+    for gy in 1..(gh.saturating_sub(1)) {
+        for gx in 1..(gw.saturating_sub(1)) {
+            let idx = gy * gw + gx;
+            if tiles[idx].kind.is_water() || walls[idx].state == WallState::WoodWall {
+                continue;
+            }
+            let mut touches_river = false;
+            let mut touches_water = false;
+            for (dx, dy) in [(1isize, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nx = (gx as isize + dx) as usize;
+                let ny = (gy as isize + dy) as usize;
+                let nk = tiles[ny * gw + nx].kind;
+                if nk == TileKind::River {
+                    touches_river = true;
+                    break;
+                }
+                if nk.is_water() {
+                    touches_water = true;
+                }
+            }
+            if !touches_river && !touches_water {
+                continue;
+            }
+            let px = (gx as f32 + 0.5) * TILE_SIZE as f32;
+            let py = (gy as f32 + 0.5) * TILE_SIZE as f32;
+            let d2 = (px - wx).powi(2) + (py - wy).powi(2);
+            let tid = (idx + 1) as u32;
+            if touches_river {
+                if best_river.is_none_or(|b| d2 < b.0) {
+                    best_river = Some((d2, tid, px, py));
+                }
+            } else if best_any_water.is_none_or(|b| d2 < b.0) {
+                best_any_water = Some((d2, tid, px, py));
+            }
+        }
+    }
+
+    best_river
+        .or(best_any_water)
+        .map(|(_, tid, px, py)| (tid, px, py))
 }

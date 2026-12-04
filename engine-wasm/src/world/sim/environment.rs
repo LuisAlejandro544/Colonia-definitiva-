@@ -271,6 +271,7 @@ pub(super) fn update_relay_targets_and_waypoints(
                         | ColonistIntent::Wander
                         | ColonistIntent::Rest
                         | ColonistIntent::Sleep
+                        | ColonistIntent::DrinkWater
                         | ColonistIntent::HaulToStorage
                         | ColonistIntent::RelayOrder
                 );
@@ -392,6 +393,18 @@ pub(super) fn apply_post_step_events(
         }
     }
 
+    if !events.reduce_item_amounts.is_empty() {
+        for (iid, take) in events.reduce_item_amounts {
+            if let Some(it) = world.floor_items.iter_mut().find(|i| i.id == iid) {
+                it.amount = (it.amount - take).max(0);
+                it.reserved_by = None;
+                if it.amount == 0 {
+                    changed_storage = true;
+                }
+            }
+        }
+        world.floor_items.retain(|it| it.amount > 0);
+    }
     if !events.remove_item_ids.is_empty() {
         world
             .floor_items
@@ -434,7 +447,20 @@ pub(super) fn apply_post_step_events(
     for (zx, zy) in events.sleep_zzz_fx {
         world.spawn_particle(zx, zy, 4.0, -18.0, rgba(164, 210, 242, 230), 2, 0.95);
     }
-
+    for (dx, dy) in events.river_drink_fx {
+        for i in 0..3 {
+            let spread = (i as f32 - 1.0) * 14.0;
+            world.spawn_particle(
+                dx,
+                dy,
+                spread,
+                -20.0 - (i as f32) * 4.0,
+                rgba(104, 212, 240, 235),
+                2,
+                0.55,
+            );
+        }
+    }
     for (lx, ly) in events.levelup_fx {
         for i in 0..10 {
             let ang = (i as f32 / 10.0) * std::f32::consts::TAU;

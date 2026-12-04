@@ -664,6 +664,108 @@ pub fn generate_carpenter_bench_64(built: bool) -> Sprite {
     sp
 }
 
+/// Genera la Mesa del Carpintero rotada en 4 direcciones (`0=Sur`, `1=Este`, `2=Norte`, `3=Oeste`).
+pub fn generate_carpenter_bench_rot_64(built: bool, rot: u8) -> Sprite {
+    let dir = rot % 4;
+    if dir == 0 {
+        return generate_carpenter_bench_64(built);
+    }
+    let mut sp = Sprite::new(64, 64);
+    if !built {
+        let fill = rgba(226, 176, 86, 65);
+        let line = rgba(244, 206, 118, 230);
+        let front = rgba(254, 234, 156, 255);
+        match dir {
+            1 => {
+                sp.fill_rect(18, 8, 28, 48, fill);
+                sp.fill_rect(18, 8, 28, 2, line);
+                sp.fill_rect(18, 54, 28, 2, line);
+                sp.fill_rect(18, 8, 2, 48, line);
+                sp.fill_rect(44, 8, 2, 48, front);
+                sp.fill_rect(26, 18, 10, 28, fill);
+            }
+            2 => {
+                sp.fill_rect(8, 16, 48, 30, fill);
+                sp.fill_rect(8, 16, 48, 2, front);
+                sp.fill_rect(8, 44, 48, 2, line);
+                sp.fill_rect(8, 16, 2, 30, line);
+                sp.fill_rect(54, 16, 2, 30, line);
+                sp.fill_rect(18, 24, 28, 10, fill);
+            }
+            _ => {
+                sp.fill_rect(18, 8, 28, 48, fill);
+                sp.fill_rect(18, 8, 28, 2, line);
+                sp.fill_rect(18, 54, 28, 2, line);
+                sp.fill_rect(18, 8, 2, 48, front);
+                sp.fill_rect(44, 8, 2, 48, line);
+                sp.fill_rect(26, 18, 10, 28, fill);
+            }
+        }
+        return sp;
+    }
+
+    let leg_dark = rgba(76, 48, 28, 255);
+    let leg_mid = rgba(112, 74, 42, 255);
+    let top_edge = rgba(96, 62, 34, 255);
+    let top_mid = rgba(176, 128, 76, 255);
+    let top_hi = rgba(208, 158, 98, 255);
+    let steel = rgba(184, 196, 206, 255);
+    let steel_dark = rgba(92, 102, 112, 255);
+    let plank = rgba(222, 180, 116, 255);
+
+    match dir {
+        1 => {
+            // Orientación Este: mesa vertical con prensa hacia la derecha
+            sp.fill_ellipse(32.0, 54.0, 15.0, 6.0, rgba(14, 16, 16, 108));
+            sp.fill_rect(18, 48, 6, 8, leg_dark);
+            sp.fill_rect(38, 48, 6, 8, leg_dark);
+            sp.fill_rect(16, 8, 30, 44, top_edge);
+            sp.fill_rect(18, 10, 25, 36, top_mid);
+            sp.fill_rect(18, 10, 7, 36, top_hi);
+            sp.fill_rect(17, 45, 28, 5, leg_mid);
+            sp.fill_rect(45, 24, 5, 10, steel_dark);
+            sp.fill_rect(48, 28, 4, 2, steel);
+            sp.fill_rect(23, 14, 6, 20, plank);
+            sp.fill_rect(32, 28, 5, 12, steel);
+            sp.fill_rect(31, 39, 7, 4, rgba(162, 86, 44, 255));
+        }
+        2 => {
+            // Orientación Norte: prensa trasera y tablón invertido
+            sp.fill_ellipse(32.0, 51.0, 23.0, 6.5, rgba(14, 16, 16, 110));
+            sp.fill_rect(11, 34, 6, 17, leg_dark);
+            sp.fill_rect(47, 34, 6, 17, leg_dark);
+            sp.fill_rect(16, 42, 32, 4, leg_dark);
+            sp.fill_rect(7, 17, 50, 17, top_edge);
+            sp.fill_rect(9, 19, 46, 10, top_mid);
+            sp.fill_rect(9, 27, 46, 3, top_hi);
+            sp.fill_rect(8, 31, 48, 4, leg_mid);
+            sp.fill_rect(55, 21, 4, 8, steel_dark);
+            sp.fill_rect(57, 24, 4, 2, steel);
+            sp.fill_rect(28, 21, 22, 5, plank);
+            sp.fill_rect(13, 20, 11, 4, steel);
+            sp.fill_rect(11, 19, 4, 6, rgba(162, 86, 44, 255));
+        }
+        _ => {
+            // Orientación Oeste: mesa vertical con prensa hacia la izquierda
+            sp.fill_ellipse(32.0, 54.0, 15.0, 6.0, rgba(14, 16, 16, 108));
+            sp.fill_rect(20, 48, 6, 8, leg_dark);
+            sp.fill_rect(40, 48, 6, 8, leg_dark);
+            sp.fill_rect(18, 8, 30, 44, top_edge);
+            sp.fill_rect(20, 10, 25, 36, top_mid);
+            sp.fill_rect(20, 10, 7, 36, top_hi);
+            sp.fill_rect(19, 45, 28, 5, leg_mid);
+            sp.fill_rect(14, 24, 5, 10, steel_dark);
+            sp.fill_rect(12, 28, 4, 2, steel);
+            sp.fill_rect(34, 15, 6, 20, plank);
+            sp.fill_rect(25, 28, 5, 12, steel);
+            sp.fill_rect(24, 39, 7, 4, rgba(162, 86, 44, 255));
+        }
+    }
+
+    sp.apply_outline(rgba(18, 20, 22, 240));
+    sp
+}
+
 /// Genera sprite 64x64 de la Mesa de Cantero (`built = false` plano, `true` mesa de piedra y cincel).
 pub fn generate_mason_bench_64(built: bool) -> Sprite {
     let mut sp = Sprite::new(64, 64);
@@ -711,6 +813,99 @@ pub fn generate_mason_bench_64(built: bool) -> Sprite {
     sp.set(22, 52, stone_hi);
     sp.set(29, 53, stone_mid);
     sp.set(37, 51, stone_hi);
+
+    sp.apply_outline(rgba(18, 20, 22, 240));
+    sp
+}
+
+/// Genera la Mesa de Cantero rotada en 4 direcciones (`0=Sur`, `1=Este`, `2=Norte`, `3=Oeste`).
+pub fn generate_mason_bench_rot_64(built: bool, rot: u8) -> Sprite {
+    let dir = rot % 4;
+    if dir == 0 {
+        return generate_mason_bench_64(built);
+    }
+    let mut sp = Sprite::new(64, 64);
+    if !built {
+        let fill = rgba(146, 166, 186, 68);
+        let line = rgba(188, 212, 232, 230);
+        let front = rgba(226, 244, 255, 255);
+        match dir {
+            1 => {
+                sp.fill_rect(18, 8, 28, 48, fill);
+                sp.fill_rect(18, 8, 28, 2, line);
+                sp.fill_rect(18, 54, 28, 2, line);
+                sp.fill_rect(18, 8, 2, 48, line);
+                sp.fill_rect(44, 8, 2, 48, front);
+                sp.fill_rect(26, 18, 10, 28, fill);
+            }
+            2 => {
+                sp.fill_rect(8, 16, 48, 30, fill);
+                sp.fill_rect(8, 16, 48, 2, front);
+                sp.fill_rect(8, 44, 48, 2, line);
+                sp.fill_rect(8, 16, 2, 30, line);
+                sp.fill_rect(54, 16, 2, 30, line);
+                sp.fill_rect(18, 24, 28, 10, fill);
+            }
+            _ => {
+                sp.fill_rect(18, 8, 28, 48, fill);
+                sp.fill_rect(18, 8, 28, 2, line);
+                sp.fill_rect(18, 54, 28, 2, line);
+                sp.fill_rect(18, 8, 2, 48, front);
+                sp.fill_rect(44, 8, 2, 48, line);
+                sp.fill_rect(26, 18, 10, 28, fill);
+            }
+        }
+        return sp;
+    }
+
+    let stone_dark = rgba(76, 82, 90, 255);
+    let stone_mid = rgba(124, 132, 140, 255);
+    let stone_hi = rgba(170, 178, 186, 255);
+    let wood_dark = rgba(88, 58, 34, 255);
+    let wood_mid = rgba(146, 102, 58, 255);
+    let steel = rgba(196, 210, 222, 255);
+
+    match dir {
+        1 => {
+            sp.fill_ellipse(32.0, 54.0, 15.0, 6.0, rgba(14, 16, 16, 108));
+            sp.fill_rect(18, 48, 7, 8, stone_dark);
+            sp.fill_rect(38, 48, 7, 8, stone_dark);
+            sp.fill_rect(16, 8, 30, 44, stone_dark);
+            sp.fill_rect(18, 10, 25, 36, stone_mid);
+            sp.fill_rect(18, 10, 7, 36, stone_hi);
+            sp.fill_rect(17, 45, 28, 5, wood_dark);
+            sp.fill_rect(22, 13, 12, 13, stone_dark);
+            sp.fill_rect(23, 14, 10, 9, stone_hi);
+            sp.fill_rect(28, 32, 12, 3, steel);
+            sp.fill_rect(34, 37, 6, 4, wood_mid);
+        }
+        2 => {
+            sp.fill_ellipse(32.0, 51.0, 23.0, 6.5, rgba(14, 16, 16, 110));
+            sp.fill_rect(10, 34, 8, 17, stone_dark);
+            sp.fill_rect(46, 34, 8, 17, stone_dark);
+            sp.fill_rect(17, 42, 30, 5, wood_dark);
+            sp.fill_rect(7, 17, 50, 17, stone_dark);
+            sp.fill_rect(9, 19, 46, 10, stone_mid);
+            sp.fill_rect(9, 27, 46, 3, stone_hi);
+            sp.fill_rect(34, 16, 16, 10, stone_dark);
+            sp.fill_rect(35, 17, 14, 7, stone_hi);
+            sp.fill_rect(15, 23, 12, 3, steel);
+            sp.fill_rect(12, 23, 5, 3, wood_mid);
+        }
+        _ => {
+            sp.fill_ellipse(32.0, 54.0, 15.0, 6.0, rgba(14, 16, 16, 108));
+            sp.fill_rect(19, 48, 7, 8, stone_dark);
+            sp.fill_rect(39, 48, 7, 8, stone_dark);
+            sp.fill_rect(18, 8, 30, 44, stone_dark);
+            sp.fill_rect(20, 10, 25, 36, stone_mid);
+            sp.fill_rect(20, 10, 7, 36, stone_hi);
+            sp.fill_rect(19, 45, 28, 5, wood_dark);
+            sp.fill_rect(30, 14, 12, 13, stone_dark);
+            sp.fill_rect(31, 15, 10, 9, stone_hi);
+            sp.fill_rect(22, 33, 12, 3, steel);
+            sp.fill_rect(20, 37, 6, 4, wood_mid);
+        }
+    }
 
     sp.apply_outline(rgba(18, 20, 22, 240));
     sp

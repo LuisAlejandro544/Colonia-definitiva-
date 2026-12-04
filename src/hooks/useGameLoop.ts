@@ -30,6 +30,7 @@ interface UseGameLoopParams {
   setHud: Dispatch<SetStateAction<ColonyHudSnapshot>>;
   syncHudNow: () => void;
   onClearDrag: () => void;
+  onRotateKey?: () => void;
 }
 
 /** Ejecuta el bucle RAF de renderizado/simulación WASM y escucha teclado global. */
@@ -52,13 +53,16 @@ export function useGameLoop({
   setHud,
   syncHudNow,
   onClearDrag,
+  onRotateKey,
 }: UseGameLoopParams) {
   const speedRef = useRef<1 | 2>(speed);
   const modalRef = useRef<ActiveModalKind>(activeModal);
   const keysRef = useRef<Set<string>>(new Set());
+  const rotateKeyRef = useRef(onRotateKey);
 
   speedRef.current = speed;
   modalRef.current = activeModal;
+  rotateKeyRef.current = onRotateKey;
 
   // Bucle principal de simulación autónoma y renderizado pixel art a 60 FPS (ahorra CPU en pausa)
   useEffect(() => {
@@ -197,6 +201,17 @@ export function useGameLoop({
       if (e.code === 'KeyM' && modalRef.current === 'none') {
         gameAudio.muted = !gameAudio.muted;
         setMuted(gameAudio.muted);
+      }
+
+      if (
+        e.code === 'KeyR' &&
+        !e.repeat &&
+        screenRef.current === 'playing' &&
+        modalRef.current === 'none'
+      ) {
+        e.preventDefault();
+        rotateKeyRef.current?.();
+        return;
       }
 
       keysRef.current.add(e.code);

@@ -60,6 +60,32 @@ export function parseHudSnapshot(engine: ColonyEngine): ColonyHudSnapshot {
   const parsed = JSON.parse(engine.get_hud_json()) as ColonyHudSnapshot;
   return {
     ...parsed,
-    selectedObject: parsed.selectedObject ?? null,
+    riverTiles: parsed.riverTiles ?? 0,
+    benchPlacementRotation: parsed.benchPlacementRotation ?? 0,
+    thirstyColonists: parsed.thirstyColonists ?? 0,
+    selected: parsed.selected
+      ? {
+          ...parsed.selected,
+          hydration: parsed.selected.hydration ?? 1,
+        }
+      : null,
+    selectedBench: parsed.selectedBench
+      ? {
+          ...parsed.selectedBench,
+          rotation: parsed.selectedBench.rotation ?? 0,
+          rotationLabel: parsed.selectedBench.rotationLabel ?? 'Sur',
+          buildDelivered: parsed.selectedBench.buildDelivered ?? 0,
+          buildRequired: parsed.selectedBench.buildRequired ?? 0,
+          craftInputStock: parsed.selectedBench.craftInputStock ?? 0,
+          craftInputRequired: parsed.selectedBench.craftInputRequired ?? 0,
+          craftInputLabel: parsed.selectedBench.craftInputLabel ?? '',
+        }
+      : null,
+    selectedObject: parsed.selectedObject
+      ? {
+          ...parsed.selectedObject,
+          materialStatus: parsed.selectedObject.materialStatus ?? null,
+        }
+      : null,
   };
 }

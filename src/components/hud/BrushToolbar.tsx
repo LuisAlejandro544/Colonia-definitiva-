@@ -9,6 +9,7 @@ import {
   Layers,
   MousePointerClick,
   Pickaxe,
+  RotateCw,
   Scissors,
   Shuffle,
   Sprout,
@@ -24,6 +25,7 @@ import {
   WOOD_DOOR_PLANK_COST,
   WOOD_WALL_COST,
   ZoneBrushMode,
+  formatBenchRotationLabel,
   getBrushDragShape,
   getCategoryForBrush,
 } from '../../engine/gameState';
@@ -40,11 +42,13 @@ import {
 interface BrushToolbarProps {
   zoneBrush: ZoneBrushMode;
   selectedCrop: CropKindCode;
+  benchRotation: number;
   potatoSeeds: number;
   carrotSeeds: number;
   treeSaplings: number;
   onChangeZoneBrush: (mode: ZoneBrushMode) => void;
   onChangeSelectedCrop: (crop: CropKindCode) => void;
+  onRotatePreview: () => void;
   onRandomStorageZone: () => void;
 }
 
@@ -52,11 +56,13 @@ interface BrushToolbarProps {
 export function BrushToolbar({
   zoneBrush,
   selectedCrop,
+  benchRotation,
   potatoSeeds,
   carrotSeeds,
   treeSaplings,
   onChangeZoneBrush,
   onChangeSelectedCrop,
+  onRotatePreview,
   onRandomStorageZone,
 }: BrushToolbarProps) {
   const [activeTab, setActiveTab] = useState<BrushCategoryId>('construir');
@@ -185,6 +191,27 @@ export function BrushToolbar({
               ? 'Pequeño → Mediano → Grande (se replanta tras talar)'
               : 'Tala árboles adultos para conseguir brotes'}
           </span>
+        </div>
+      )}
+
+      {(zoneBrush === 'build_bench' || zoneBrush === 'build_mason_bench') && (
+        <div
+          data-testid="bench-rotation-banner"
+          className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#35423d] text-[11px]"
+        >
+          <span className="text-[#e5b869] font-semibold font-mono-num">
+            Orientación al emplazar: {formatBenchRotationLabel(benchRotation)}
+          </span>
+          <button
+            type="button"
+            data-testid="btn-rotate-preview"
+            onClick={onRotatePreview}
+            title="Rotar 90° antes de colocar (tecla R)"
+            className="engine-btn rounded px-2 py-1 text-[11px] font-semibold flex items-center gap-1 cursor-pointer min-h-[28px]"
+          >
+            <RotateCw className="w-3.5 h-3.5 text-[#e5b869]" />
+            <span>Rotar 90° (R)</span>
+          </button>
         </div>
       )}
 

@@ -3,7 +3,7 @@
 
 use super::super::types::{
     BenchKind, BenchState, CarpenterBench, CraftRecipe, FloorCell, FloorState, StructureCell,
-    StructureState, TileKind, WallCell, WallState, TILE_SIZE,
+    StructureState, WallCell, WallState, TILE_SIZE,
 };
 use super::super::World;
 
@@ -23,7 +23,7 @@ impl World {
             return false;
         }
         let idx = gy * self.grid_w + gx;
-        if self.tiles[idx].kind == TileKind::Sea
+        if self.tiles[idx].kind.is_water()
             || self.walls[idx].state != WallState::None
             || self.storage_zones[idx]
             || self.farm_plots[idx].active
@@ -43,6 +43,8 @@ impl World {
             progress: 0.0,
             durability: 0,
             max_durability: max_dur,
+            delivered_materials: 0,
+            delivered_door: false,
             reserved_by: None,
         };
         self.recount_storage_totals();
@@ -55,7 +57,7 @@ impl World {
             return false;
         }
         let idx = gy * self.grid_w + gx;
-        if self.tiles[idx].kind == TileKind::Sea
+        if self.tiles[idx].kind.is_water()
             || self.floors[idx].state != FloorState::None
             || self.walls[idx].state == WallState::WoodWall
             || self.farm_plots[idx].active
@@ -72,9 +74,24 @@ impl World {
             progress: 0.0,
             durability: 0,
             max_durability: 180,
+            delivered_materials: 0,
             reserved_by: None,
         };
         self.recount_storage_totals();
+        true
+    }
+
+    /// Define la orientación inicial (0=Sur, 1=Este, 2=Norte, 3=Oeste) al colocar nuevas mesas.
+    pub fn set_bench_placement_rotation(&mut self, rot: u8) {
+        self.bench_placement_rotation = rot % 4;
+    }
+
+    /// Rota 90° en sentido horario una mesa artesanal (plano o construida) ya ubicada en el mapa.
+    pub fn rotate_bench(&mut self, bench_id: u32) -> bool {
+        let Some(bench) = self.benches.iter_mut().find(|b| b.id == bench_id) else {
+            return false;
+        };
+        bench.rotation = (bench.rotation + 1) % 4;
         true
     }
 
@@ -93,7 +110,7 @@ impl World {
             return None;
         }
         let idx = gy * self.grid_w + gx;
-        if self.tiles[idx].kind == TileKind::Sea
+        if self.tiles[idx].kind.is_water()
             || self.walls[idx].state != WallState::None
             || self.storage_zones[idx]
             || self.farm_plots[idx].active
@@ -121,9 +138,13 @@ impl World {
             gy,
             x: (gx as f32 + 0.5) * TILE_SIZE as f32,
             y: (gy as f32 + 0.5) * TILE_SIZE as f32,
+            rotation: self.bench_placement_rotation % 4,
             state: BenchState::Blueprint,
             build_progress: 0.0,
+            build_delivered: 0,
             craft_progress: 0.0,
+            craft_input_stock: 0,
+            craft_input_kind: None,
             active_recipe: default_recipe,
             auto_craft: false,
             queued_orders: 0,
@@ -141,7 +162,7 @@ impl World {
             return false;
         }
         let idx = gy * self.grid_w + gx;
-        if self.tiles[idx].kind == TileKind::Sea
+        if self.tiles[idx].kind.is_water()
             || self.walls[idx].state != WallState::None
             || self.storage_zones[idx]
             || self.farm_plots[idx].active
@@ -162,24 +183,44 @@ impl World {
             progress: 0.0,
             durability: 0,
             max_durability: max_dur,
+            delivered_materials: 0,
             reserved_by: None,
         };
         self.recount_storage_totals();
         true
     }
 
-    /// Cambia la receta activa de una Mesa artesanal validando que corresponda a su tipo.
+    /// Cambia la receta activa de una Mesa artesanal devolviendo al suelo insumos incompatibles ya depositados.
     pub fn set_bench_recipe(&mut self, bench_id: u32, recipe_code: u8) -> bool {
-        let Some(bench) = self.benches.iter_mut().find(|b| b.id == bench_id) else {
-            return false;
-        };
-        let recipe = CraftRecipe::from_u8(recipe_code);
-        if recipe.bench_kind() != bench.kind {
-            return false;
+        let mut eject_drop: Option<(super::super::types::FloorItemKind, f32, f32, i32)> = None;
+        {
+            let Some(bench) = self.benches.iter_mut().find(|b| b.id == bench_id) else {
+                return false;
+            };
+            let recipe = CraftRecipe::from_u8(recipe_code);
+            if recipe.bench_kind() != bench.kind {
+                return false;
+            }
+            if bench.active_recipe != recipe {
+                if bench.craft_input_stock > 0
+                    && let Some(prev_kind) = bench.craft_input_kind
+                    && !recipe.matches_ingredient(prev_kind)
+                {
+                    eject_drop = Some((
+                        prev_kind,
+                        bench.x + 12.0,
+                        bench.y + 12.0,
+                        bench.craft_input_stock,
+                    ));
+                    bench.craft_input_stock = 0;
+                    bench.craft_input_kind = None;
+                }
+                bench.active_recipe = recipe;
+                bench.craft_progress = 0.0;
+            }
         }
-        if bench.active_recipe != recipe {
-            bench.active_recipe = recipe;
-            bench.craft_progress = 0.0;
+        if let Some((k, dx, dy, amt)) = eject_drop {
+            self.spawn_floor_item(k, dx, dy, amt, false);
         }
         self.recount_storage_totals();
         true

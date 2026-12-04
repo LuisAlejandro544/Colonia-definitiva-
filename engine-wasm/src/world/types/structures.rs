@@ -40,6 +40,8 @@ pub struct WallCell {
     pub progress: f32,
     pub durability: u16,
     pub max_durability: u16,
+    pub delivered_materials: i32,
+    pub delivered_door: bool,
     pub reserved_by: Option<u32>,
 }
 
@@ -50,6 +52,8 @@ impl Default for WallCell {
             progress: 0.0,
             durability: 0,
             max_durability: 0,
+            delivered_materials: 0,
+            delivered_door: false,
             reserved_by: None,
         }
     }
@@ -62,6 +66,26 @@ impl WallCell {
             self.state != WallState::None
         } else {
             matches!(self.state, WallState::WoodWall | WallState::WoodDoor)
+        }
+    }
+
+    /// Materiales totales requeridos para levantar este plano de pared o puerta.
+    pub fn required_materials(self) -> i32 {
+        match self.state {
+            WallState::WoodBlueprint => super::WOOD_WALL_COST,
+            WallState::DoorBlueprint => super::WOOD_DOOR_PLANK_COST,
+            _ => 0,
+        }
+    }
+
+    /// Indica si ya se depositaron en obra todos los materiales necesarios.
+    pub fn is_material_ready(self) -> bool {
+        match self.state {
+            WallState::WoodBlueprint => self.delivered_materials >= super::WOOD_WALL_COST,
+            WallState::DoorBlueprint => {
+                self.delivered_door || self.delivered_materials >= super::WOOD_DOOR_PLANK_COST
+            }
+            _ => false,
         }
     }
 }
@@ -80,6 +104,7 @@ pub struct FloorCell {
     pub progress: f32,
     pub durability: u16,
     pub max_durability: u16,
+    pub delivered_materials: i32,
     pub reserved_by: Option<u32>,
 }
 
@@ -90,8 +115,24 @@ impl Default for FloorCell {
             progress: 0.0,
             durability: 0,
             max_durability: 0,
+            delivered_materials: 0,
             reserved_by: None,
         }
+    }
+}
+
+impl FloorCell {
+    pub fn required_materials(self) -> i32 {
+        if self.state == FloorState::WoodPlankBlueprint {
+            super::PLANK_FLOOR_COST
+        } else {
+            0
+        }
+    }
+
+    pub fn is_material_ready(self) -> bool {
+        self.state == FloorState::WoodPlankBlueprint
+            && self.delivered_materials >= super::PLANK_FLOOR_COST
     }
 }
 
@@ -111,6 +152,7 @@ pub struct StructureCell {
     pub progress: f32,
     pub durability: u16,
     pub max_durability: u16,
+    pub delivered_materials: i32,
     pub reserved_by: Option<u32>,
 }
 
@@ -121,8 +163,25 @@ impl Default for StructureCell {
             progress: 0.0,
             durability: 0,
             max_durability: 0,
+            delivered_materials: 0,
             reserved_by: None,
         }
+    }
+}
+
+impl StructureCell {
+    pub fn required_materials(self) -> i32 {
+        match self.state {
+            StructureState::FurnaceBlueprint | StructureState::StatueBlueprint => 1,
+            _ => 0,
+        }
+    }
+
+    pub fn is_material_ready(self) -> bool {
+        matches!(
+            self.state,
+            StructureState::FurnaceBlueprint | StructureState::StatueBlueprint
+        ) && self.delivered_materials >= 1
     }
 }
 
